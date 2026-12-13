@@ -1,7 +1,7 @@
-/* O Guia — service worker (v7.7)
+/* O Guia — service worker (v7.16)
    Objetivo: abrir offline e deixar o app instalável. Não guarda dados do usuário
    (eles ficam no IndexedDB do app). Para publicar uma versão nova, mude VERSAO abaixo. */
-const VERSAO = 'o-guia-v7-7';
+const VERSAO = 'o-guia-v7-16';
 const FONTES = 'o-guia-fontes';
 const BASE = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
@@ -44,4 +44,13 @@ self.addEventListener('fetch', e => {
 
   // Ícones e manifesto: cópia guardada primeiro
   e.respondWith(caches.match(req).then(hit => hit || fetch(req)));
+});
+
+// Toque na notificação do alarme: abre (ou volta para) o app
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    for (const c of cs) if ('focus' in c) return c.focus();
+    return self.clients.openWindow('./');
+  }));
 });

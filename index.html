@@ -1222,6 +1222,7 @@
     details.es-card summary { list-style:none; cursor:pointer; position:relative; padding-right:24px; } details.es-card summary::-webkit-details-marker { display:none; }
     details.es-card > summary::after { content:''; position:absolute; right:6px; top:7px; width:7px; height:7px; border-right:2.5px solid var(--ink-3); border-bottom:2.5px solid var(--ink-3); transform:rotate(-45deg); transition:transform .2s; }
     details.es-card[open] > summary::after { transform:rotate(45deg); }
+    #shCtl, #shMsg, #shCtl * { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; } #shCtl input, #shCtl label { touch-action:manipulation; } #shImg { -webkit-touch-callout:default; -webkit-user-select:auto; user-select:auto; }
     .es-fold-s { display:block; margin-top:3px; font-size:11.5px; color:var(--ink-3); font-weight:400; }
     @media (prefers-reduced-motion:reduce) { details.es-card > summary::after { transition:none; } }
     .es-sum { display:flex; justify-content:space-between; align-items:baseline; font-size:12px; color:var(--ink-3); } .es-sum b { font-size:15px; color:var(--ink); }
@@ -5725,7 +5726,7 @@ const GuiaUI = {
   _bkUso() { const mb = GuiaState.uso() / 1048576; return mb < 0.1 ? 'menos de 0,1 MB' : mb.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' MB'; },
 
   _bkData() {
-    return JSON.stringify({ app: 'o-guia', versao: '7.17', exportadoEm: new Date().toISOString(), dados: GuiaState._load() }, null, 2);
+    return JSON.stringify({ app: 'o-guia', versao: '7.18', exportadoEm: new Date().toISOString(), dados: GuiaState._load() }, null, 2);
   },
 
   _bkFeito() { GuiaState.set('bkAt', new Date().toISOString()); this.renderHome(); },
@@ -6258,7 +6259,7 @@ const GuiaUI = {
   esShare(k) {
     const e = this._es(), ms = this._esMarcos(e);
     this._shS = { tipo: k && ms.some(m => m.k === k) ? 'marco' : 'semana', fundo: 'app', foto: null, marco: k || null, o: { acerto: true, seq: true, mats: true, obj: true } };
-    this._esSheet('Compartilhar progresso', `<div style="display:flex;justify-content:center;margin:0 0 14px;"><canvas id="shCv" width="1080" height="1920" style="width:min(56vw,224px);height:auto;aspect-ratio:9/16;border-radius:14px;box-shadow:var(--shadow-md);background:var(--bg);"></canvas></div><p id="shMsg" class="es-hint2" style="text-align:center;margin:0 0 12px;display:none;"></p><div id="shCtl"></div><input type="file" id="shFile" accept="image/*" style="display:none;" onchange="GuiaUI.esShFoto(this)">`);
+    this._esSheet('Compartilhar progresso', `<div style="display:flex;justify-content:center;margin:0 0 14px;"><canvas id="shCv" width="1080" height="1920" style="width:min(56vw,224px);height:auto;aspect-ratio:9/16;border-radius:14px;box-shadow:var(--shadow-md);background:var(--bg);"></canvas><img id="shImg" alt="Prévia do card" style="display:none;width:min(56vw,224px);height:auto;aspect-ratio:9/16;border-radius:14px;box-shadow:var(--shadow-md);"></div><p id="shMsg" class="es-hint2" style="text-align:center;margin:0 0 12px;display:none;"></p><div id="shCtl"></div><input type="file" id="shFile" accept="image/*" style="display:none;" onchange="GuiaUI.esShFoto(this)">`);
     this._esShRefresh();
   },
   _esShSpec(e, ms) {
@@ -6294,9 +6295,10 @@ const GuiaUI = {
       + (tp === 'marco' && ms.length > 1 ? lb('Qual marco') + this._esChips('shMk', ms.map(m => [m.k, m.rot]), Math.max(0, ms.findIndex(m => m.k === mk)), 'GuiaUI.esShSet()') : '')
       + lb('Fundo') + this._esChips('shFund', fundos, Math.max(0, fundos.findIndex(f => f[0] === S.fundo)), 'GuiaUI.esShSet()') + (S.foto ? `<button type="button" class="btn btn-secondary" style="width:100%;margin-top:8px;" onclick="document.getElementById('shFile').click()">Trocar foto</button>` : '')
       + lb('O que mostrar') + opt('acerto', 'Acerto das questões') + opt('seq', 'Sequência de dias') + (tp === 'semana' ? opt('mats', 'Matérias (gráfico de pizza)') : '') + opt('obj', 'Nome do objetivo')
-      + `<div style="display:flex;gap:10px;margin-top:14px;">${can ? `<button class="btn btn-primary" style="flex:1;"${ok ? '' : ' disabled'} onclick="GuiaUI.esShSend()">Compartilhar</button>` : ''}<button class="btn ${can ? 'btn-secondary' : 'btn-primary'}" style="flex:1;"${ok ? '' : ' disabled'} onclick="GuiaUI.esShSave()">Salvar imagem</button></div><p class="field-hint" style="margin-top:10px;">A imagem é criada no seu aparelho e só sai daqui se você compartilhar. Nada é enviado para servidor.</p>`;
-    const cv = document.getElementById('shCv'), mg = document.getElementById('shMsg');
-    if (cv) cv.style.display = ok ? '' : 'none'; if (mg) { mg.style.display = ok ? 'none' : ''; mg.textContent = 'Ainda não há estudo registrado nos últimos 7 dias. Faça uma sessão e volte aqui.'; }
+      + (ok ? `<div style="display:flex;gap:10px;margin-top:14px;">${can ? `<button id="shBtnSend" type="button" class="btn btn-primary" style="flex:1;touch-action:manipulation;" disabled onclick="GuiaUI.esShSend()">Preparando…</button>` : ''}<button id="shBtnSave" type="button" class="btn ${can ? 'btn-secondary' : 'btn-primary'}" style="flex:1;touch-action:manipulation;" disabled onclick="GuiaUI.esShSave()">Preparando…</button></div><p class="field-hint" style="margin-top:10px;">Se um botão não abrir nada, segure o dedo sobre a imagem e escolha salvar ou compartilhar. A imagem é criada no seu aparelho; nada é enviado para servidor.</p>` : `<p class="es-hint2" style="margin-top:14px;font-weight:600;color:var(--ink-2);">Ainda não há estudo registrado nos últimos 7 dias, então não há o que mostrar neste card. Faça uma sessão e volte aqui.</p>`);
+    if (S.url) { try { URL.revokeObjectURL(S.url); } catch (x) {} S.url = null; } S.blob = S.file = null;
+    const cv = document.getElementById('shCv'), im = document.getElementById('shImg');
+    if (cv) cv.style.display = ok ? '' : 'none'; if (im) im.style.display = 'none';
     if (ok) this._esShDraw();
   },
   esShSet() {
@@ -6317,22 +6319,31 @@ const GuiaUI = {
   },
   async _esShDraw() {
     const S = this._shS, cv = document.getElementById('shCv'); if (!cv || !S || !S.spec) return; const tok = this._shTok = (this._shTok || 0) + 1;
-    try { await Promise.all(['400', '500', '600', '700'].map(w => document.fonts.load(w + ' 40px Outfit'))); } catch (x) {}
+    try { await Promise.race([Promise.all(['400', '500', '600', '700'].map(w => document.fonts.load(w + ' 40px Outfit').catch(() => 0))), new Promise(r => setTimeout(r, 1200))]); } catch (x) {}
     if (tok !== this._shTok || !document.getElementById('shCv')) return;
-    try { if (!GuiaShare.render(cv, Object.assign({}, S.spec, { fundo: S.fundo, foto: S.foto }))) throw new Error('sem canvas'); } catch (x) { this.showToast('Não foi possível criar a imagem neste aparelho.', 4000); }
+    try { if (!GuiaShare.render(cv, Object.assign({}, S.spec, { fundo: S.fundo, foto: S.foto }))) throw new Error('sem canvas'); } catch (x) { this.showToast('Não foi possível criar a imagem neste aparelho.', 4000); return; }
+    cv.toBlob(b => { if (tok !== this._shTok || !this._shS) return; if (!b) { this.showToast('Não foi possível criar a imagem neste aparelho.', 4000); return; } this._esShPronto(b); }, 'image/png');
   },
-  async _esShBlob() { const cv = document.getElementById('shCv'); if (!cv || !this._shS || !this._shS.spec || !this._shS.spec.ok) return null; await this._esShDraw(); return await new Promise(r => cv.toBlob(r, 'image/png')); },
+  _esShPronto(b) {
+    const S = this._shS; S.blob = b; try { S.file = new File([b], this._esShNome(), { type: 'image/png' }); } catch (x) { S.file = null; }
+    const im = document.getElementById('shImg'), cv = document.getElementById('shCv');
+    try { if (S.url) URL.revokeObjectURL(S.url); S.url = URL.createObjectURL(b); if (im) { im.src = S.url; im.style.display = ''; } if (cv) cv.style.display = 'none'; } catch (x) {}
+    const bs = document.getElementById('shBtnSend'), bv = document.getElementById('shBtnSave');
+    if (bs) { bs.disabled = false; bs.textContent = 'Compartilhar'; } if (bv) { bv.disabled = false; bv.textContent = 'Salvar imagem'; }
+  },
   _esShNome() { const d = new Date(), q = n => String(n).padStart(2, '0'); return `o-guia-${this._shS.spec.tipo === 'marco' ? 'marco' : 'semana'}-${d.getFullYear()}-${q(d.getMonth() + 1)}-${q(d.getDate())}.png`; },
-  async esShSend() {
-    const b = await this._esShBlob(); if (!b) { this.showToast('Não foi possível criar a imagem.', 4000); return; }
-    const f = new File([b], this._esShNome(), { type: 'image/png' });
-    if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: 'O Guia' }); } catch (x) { if (x && x.name !== 'AbortError') this.esShSave(); } return; }
+  /* O compartilhamento é chamado direto no toque (sem esperar nada antes), senão o Android pode ignorar o pedido. */
+  esShSend() {
+    const S = this._shS; if (!S || !S.file) { this.showToast('A imagem ainda está sendo preparada. Toque de novo em um instante.', 3500); return; }
+    try {
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [S.file] })) { navigator.share({ files: [S.file], title: 'O Guia' }).catch(x => { if (x && x.name !== 'AbortError') this.esShSave(); }); return; }
+    } catch (x) {}
     this.esShSave();
   },
-  async esShSave() {
-    const b = await this._esShBlob(); if (!b) { this.showToast('Não foi possível criar a imagem.', 4000); return; }
-    const u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = this._esShNome(); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
-    this.showToast('Imagem salva no aparelho', 3500);
+  esShSave() {
+    const S = this._shS; if (!S || !S.blob) { this.showToast('A imagem ainda está sendo preparada. Toque de novo em um instante.', 3500); return; }
+    try { const u = URL.createObjectURL(S.blob), a = document.createElement('a'); a.href = u; a.download = this._esShNome(); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); this.showToast('Imagem salva no aparelho', 3500); }
+    catch (x) { this.showToast('Não deu para salvar. Segure o dedo sobre a imagem e escolha salvar.', 5000); }
   },
   esRvForm() {
     const e = this._es(), iv = this._esIV(e), same = (a, b) => a.length === b.length && a.every((n, i) => n === b[i]), pi = this._ES_RV.findIndex(r => same(r[2], iv));

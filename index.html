@@ -1921,6 +1921,7 @@ const Icons = {
   'check':          ['<polyline points="20 6 9 17 4 12"/>'],
   'chevron-right':  ['<polyline points="9 18 15 12 9 6"/>'],
   'chevron-left':   ['<polyline points="15 18 9 12 15 6"/>'],
+  'share-2':        ['<circle cx="18" cy="5" r="3"/>','<circle cx="6" cy="12" r="3"/>','<circle cx="18" cy="19" r="3"/>','<line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/>','<line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/>'],
   'refresh-cw':     ['<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>','<path d="M21 3v5h-5"/>','<path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>','<path d="M8 16H3v5"/>'],
   'bookmark':       ['<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>'],
   'plus':           ['<path d="M12 5v14"/>','<path d="M5 12h14"/>'],
@@ -2667,6 +2668,119 @@ const ValuationEngine = {
 /* ──────────────────────────────────────────
    GuiaUI — navegação, renderização, eventos
 ────────────────────────────────────────── */
+/* ── GuiaShare (v7.17): desenha os cards de compartilhamento (1080×1920) num canvas, tudo no próprio aparelho. ── */
+const GuiaShare = {
+  W: 1080, H: 1920, M: 72,
+  FONT: "'Outfit','Inter','Segoe UI',system-ui,sans-serif",
+  _f(w, s) { return `${w} ${Math.round(s)}px ${this.FONT}`; },
+  _rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); },
+  /* texto com ajuste de tamanho (max = largura máxima); devolve a largura desenhada */
+  _t(c, s, x, y, o) {
+    let sz = o.size; c.font = this._f(o.w || 600, sz);
+    if (o.max) while (c.measureText(s).width > o.max && sz > o.size * .5) { sz -= 2; c.font = this._f(o.w || 600, sz); }
+    c.textAlign = o.al || 'left'; c.textBaseline = 'alphabetic'; c.fillStyle = o.col || '#fff'; c.globalAlpha = o.a == null ? 1 : o.a; c.fillText(s, x, y); c.globalAlpha = 1;
+    return c.measureText(s).width;
+  },
+  _cut(c, s, max, size, w) { c.font = this._f(w || 600, size); if (c.measureText(s).width <= max) return s; while (s.length > 1 && c.measureText(s + '…').width > max) s = s.slice(0, -1); return s.trim() + '…'; },
+  _glass(c, x, y, w, h, r) { this._rr(c, x, y, w, h, r || 40); c.fillStyle = 'rgba(255,255,255,.10)'; c.fill(); c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,.16)'; c.stroke(); },
+  /* selo da marca: quadrado verde arredondado com o diamante (mesmo desenho do ícone do app) */
+  _gem(c, x, y, s) {
+    const g = c.createLinearGradient(x, y, x + s, y + s); g.addColorStop(0, '#1A9648'); g.addColorStop(1, '#2ECC71');
+    this._rr(c, x, y, s, s, s * .29); c.fillStyle = g; c.fill();
+    const k = s * .58 / 24, ox = x + s / 2 - 12 * k, oy = y + s / 2 - 12 * k, P = (a, b) => [ox + a * k, oy + b * k];
+    c.strokeStyle = '#fff'; c.lineWidth = 1.8 * k; c.lineCap = 'round'; c.lineJoin = 'round';
+    const L = pts => { c.beginPath(); pts.forEach(([a, b], i) => { const p = P(a, b); i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); }); c.stroke(); };
+    L([[6, 3], [18, 3], [22, 9], [12, 22], [2, 9], [6, 3]]); L([[11, 3], [8, 9], [12, 22], [16, 9], [13, 3]]); L([[2, 9], [22, 9]]);
+  },
+  _bg(c, S) {
+    const W = this.W, H = this.H;
+    if (S.fundo === 'foto' && S.foto) {
+      const iw = S.foto.width, ih = S.foto.height, sc = Math.max(W / iw, H / ih), dw = iw * sc, dh = ih * sc;
+      c.fillStyle = '#0B1D13'; c.fillRect(0, 0, W, H); c.drawImage(S.foto, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      const o = c.createLinearGradient(0, 0, 0, H); o.addColorStop(0, 'rgba(11,29,19,.62)'); o.addColorStop(.42, 'rgba(11,29,19,.38)'); o.addColorStop(1, 'rgba(11,29,19,.86)'); c.fillStyle = o; c.fillRect(0, 0, W, H);
+      return;
+    }
+    const g = c.createLinearGradient(0, 0, W * .35, H);
+    if (S.fundo === 'escuro') { g.addColorStop(0, '#0B1D13'); g.addColorStop(1, '#16301F'); } else { g.addColorStop(0, '#0C4424'); g.addColorStop(.55, '#12703A'); g.addColorStop(1, '#1A9648'); }
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    const r1 = c.createRadialGradient(W * .9, H * .06, 0, W * .9, H * .06, 760); r1.addColorStop(0, 'rgba(46,204,113,.38)'); r1.addColorStop(1, 'rgba(46,204,113,0)'); c.fillStyle = r1; c.fillRect(0, 0, W, H);
+    const r2 = c.createRadialGradient(W * .05, H * .95, 0, W * .05, H * .95, 700); r2.addColorStop(0, 'rgba(198,240,216,.16)'); r2.addColorStop(1, 'rgba(198,240,216,0)'); c.fillStyle = r2; c.fillRect(0, 0, W, H);
+  },
+  _head(c, S) {
+    this._gem(c, this.M, 84, 96); this._t(c, 'O Guia', this.M + 124, 152, { size: 54, w: 700 });
+    if (S.periodo) this._t(c, S.periodo, this.W - this.M, 150, { size: 38, w: 500, al: 'right', a: .85, max: 420 });
+  },
+  _foot(c) {
+    const y = this.H - 150; this._gem(c, this.M, y, 64); this._t(c, 'Estudando com O Guia', this.M + 88, y + 44, { size: 38, w: 500, a: .9 });
+  },
+  /* empilha blocos [{h, draw(y)}] entre y0 e y1, distribuindo o espaço que sobrar */
+  _stack(c, y0, y1, blocks) {
+    const sum = blocks.reduce((a, b) => a + b.h, 0), gap = blocks.length > 1 ? Math.max(28, Math.min(84, (y1 - y0 - sum) / (blocks.length - 1))) : 0;
+    const used = sum + gap * (blocks.length - 1); let y = y0 + Math.max(0, (y1 - y0 - used) / 2);
+    blocks.forEach(b => { b.draw(y); y += b.h + gap; });
+  },
+  render(cv, S) {
+    cv.width = this.W; cv.height = this.H; const c = cv.getContext('2d'); if (!c) return false; this._bg(c, S); this._head(c, S);
+    if (S.tipo === 'marco') this._marco(c, S); else this._semana(c, S);
+    this._foot(c); return true;
+  },
+  /* ───────── Resumo da semana ───────── */
+  _semana(c, S) {
+    const M = this.M, W = this.W, IW = W - 2 * M, B = [];
+    B.push({ h: S.objetivo ? 160 : 104, draw: y => { this._t(c, 'Minha semana de estudos', M, y + 76, { size: 78, w: 700, max: IW }); if (S.objetivo) this._t(c, S.objetivo, M, y + 138, { size: 42, w: 400, a: .8, max: IW }); } });
+    B.push({ h: 270, draw: y => {
+      const h = Math.floor(S.min / 60), m = Math.round(S.min % 60); let x = M; const base = y + 190;
+      if (h) { x += this._t(c, String(h), x, base, { size: 230, w: 700 }) + 10; x += this._t(c, 'h', x, base, { size: 96, w: 600, a: .9 }) + 26; }
+      if (m || !h) { x += this._t(c, String(m), x, base, { size: 230, w: 700 }) + 10; this._t(c, 'min', x, base, { size: 96, w: 600, a: .9 }); }
+      this._t(c, 'estudados nos últimos 7 dias', M, y + 262, { size: 44, w: 400, a: .85 });
+    } });
+    const mx = Math.max(1, ...S.dias.map(d => d.min));
+    B.push({ h: 330, draw: y => {
+      this._glass(c, M, y, IW, 330); this._t(c, 'Tempo por dia', M + 44, y + 74, { size: 36, w: 500, a: .85 });
+      const bx = M + 44, bw = IW - 88, n = 7, gp = 22, w = (bw - gp * (n - 1)) / n, base = y + 250, top = y + 112;
+      S.dias.forEach((d, i) => {
+        const x = bx + i * (w + gp), hh = d.min ? Math.max(14, (base - top) * d.min / mx) : 10;
+        this._rr(c, x, base - hh, w, hh, Math.min(14, hh / 2)); c.fillStyle = d.min ? (d.hoje ? '#C6F0D8' : '#2ECC71') : 'rgba(255,255,255,.2)'; c.fill();
+        if (d.min) this._t(c, (d.min / 60).toFixed(1).replace('.', ',') + 'h', x + w / 2, base - hh - 14, { size: 28, w: 600, al: 'center', a: .95 });
+        this._t(c, d.l, x + w / 2, y + 300, { size: 34, w: d.hoje ? 700 : 500, al: 'center', a: d.hoje ? 1 : .75 });
+      });
+    } });
+    const T = []; if (S.acerto != null) T.push({ rot: 'Acerto', val: S.acerto + '%', sub: S.nq + (S.nq === 1 ? ' questão' : ' questões') }); if (S.seq != null) T.push({ rot: 'Sequência', val: String(S.seq), sub: S.seq === 1 ? 'dia seguido' : 'dias seguidos' });
+    if (T.length) B.push({ h: 200, draw: y => this._tiles(c, y, T, 200) });
+    if (S.mats && S.mats.length) {
+      const nr = Math.min(4, S.mats.length), hh = Math.max(320, 118 + nr * 54 + 36);
+      B.push({ h: hh, draw: y => {
+        this._glass(c, M, y, IW, hh); this._t(c, 'Onde foi o tempo', M + 44, y + 74, { size: 36, w: 500, a: .85 });
+        const cx = M + 44 + 118, cy = y + hh / 2 + 36, R = 104, tw = 40, tot = S.mats.slice(0, 4).reduce((a, m) => a + m.min, 0) || 1; let ang = -Math.PI / 2;
+        S.mats.slice(0, 4).forEach(m => { const a2 = ang + 2 * Math.PI * m.min / tot; c.beginPath(); c.arc(cx, cy, R, ang + .012, Math.max(ang + .02, a2 - .012)); c.lineWidth = tw; c.strokeStyle = m.cor; c.lineCap = 'butt'; c.stroke(); ang = a2; });
+        const lx = M + 44 + 270, ly = y + 136, lw = IW - 44 - 270 - 44;
+        S.mats.slice(0, 4).forEach((m, i) => { const yy = ly + i * 54; c.beginPath(); c.arc(lx + 14, yy - 11, 14, 0, 7); c.fillStyle = m.cor; c.fill(); this._t(c, this._cut(c, m.nome, lw - 190, 36, 500), lx + 44, yy, { size: 36, w: 500 }); this._t(c, this._hm(m.min), lx + lw, yy, { size: 34, w: 600, al: 'right', a: .9 }); });
+      } });
+    }
+    this._stack(c, 222, this.H - 196, B);
+  },
+  _tiles(c, y, T, h) {
+    const M = this.M, IW = this.W - 2 * M, gp = 28, w = (IW - gp * (T.length - 1)) / T.length;
+    T.forEach((t, i) => { const x = M + i * (w + gp); this._glass(c, x, y, w, h); this._t(c, t.rot, x + 40, y + 62, { size: 34, w: 500, a: .85, max: w - 80 }); this._t(c, t.val, x + 40, y + 140, { size: 84, w: 700, max: w - 80 }); if (t.sub) this._t(c, t.sub, x + 40, y + 180, { size: 32, w: 400, a: .75, max: w - 80 }); });
+  },
+  _hm(m) { m = Math.round(m); const h = Math.floor(m / 60), x = m % 60; return h ? (x ? h + 'h' + String(x).padStart(2, '0') : h + 'h') : x + 'min'; },
+  /* ───────── Marco ───────── */
+  _marco(c, S) {
+    const W = this.W, M = this.M, cx = W / 2;
+    c.font = this._f(600, 38); const lab = 'MARCO ALCANÇADO', pw = c.measureText(lab).width + 90;
+    this._rr(c, cx - pw / 2, 250, pw, 80, 40); c.fillStyle = 'rgba(46,204,113,.28)'; c.fill(); c.lineWidth = 2; c.strokeStyle = 'rgba(198,240,216,.5)'; c.stroke(); this._t(c, lab, cx, 303, { size: 38, w: 600, al: 'center', col: '#C6F0D8' });
+    const cy = 790, R = 330;
+    c.beginPath(); c.arc(cx, cy, R, 0, 7); c.lineWidth = 34; c.strokeStyle = 'rgba(255,255,255,.14)'; c.stroke();
+    const fr = Math.max(0.02, Math.min(1, S.prog == null ? 1 : S.prog));
+    c.beginPath(); c.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * fr); c.lineWidth = 34; c.lineCap = 'round'; c.strokeStyle = '#2ECC71'; c.stroke();
+    this._t(c, S.big, cx, cy + 70, { size: 260, w: 700, al: 'center', max: 520 }); this._t(c, S.unidade, cx, cy + 160, { size: 62, w: 600, al: 'center', a: .95, max: 520 });
+    if (S.prox) this._t(c, S.prox, cx, cy + R + 96, { size: 38, w: 400, al: 'center', a: .75, max: W - 2 * M });
+    this._t(c, S.frase, cx, cy + R + 190, { size: 58, w: 600, al: 'center', max: W - 2 * M });
+    let y = cy + R + 250; if (S.objetivo) { this._t(c, S.objetivo, cx, y + 44, { size: 40, w: 400, al: 'center', a: .8, max: W - 2 * M }); y += 84; }
+    if (S.sub && S.sub.length) this._tiles(c, Math.min(y + 30, this.H - 196 - 200 - 24), S.sub.map(t => ({ rot: t.rot, val: t.val, sub: t.sub || '' })), 200);
+  }
+};
+
 const GuiaUI = {
   step: 1,
   lastResult: null,
@@ -5611,7 +5725,7 @@ const GuiaUI = {
   _bkUso() { const mb = GuiaState.uso() / 1048576; return mb < 0.1 ? 'menos de 0,1 MB' : mb.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' MB'; },
 
   _bkData() {
-    return JSON.stringify({ app: 'o-guia', versao: '7.16', exportadoEm: new Date().toISOString(), dados: GuiaState._load() }, null, 2);
+    return JSON.stringify({ app: 'o-guia', versao: '7.17', exportadoEm: new Date().toISOString(), dados: GuiaState._load() }, null, 2);
   },
 
   _bkFeito() { GuiaState.set('bkAt', new Date().toISOString()); this.renderHome(); },
@@ -5761,6 +5875,7 @@ const GuiaUI = {
     const ok  = x => x && typeof x === 'object';
     ['mats', 'ass', 'logs', 'cards', 'revs', 'qs', 'asr', 'sim'].forEach(k => { e[k] = e[k].filter(ok); });
     e.sim.forEach(x => { x.t = num(x.t); x.n = Math.max(0, num(x.n)); x.a = Math.min(x.n, Math.max(0, num(x.a))); x.min = Math.max(0, num(x.min)); x.nome = String(x.nome == null ? '' : x.nome).slice(0, 40); });
+    if (Array.isArray(e.mcs)) e.mcs = e.mcs.filter(k => typeof k === 'string' && /^[a-z]{2,6}\d{1,5}$/.test(k)).slice(0, 80); else delete e.mcs;
     if (Array.isArray(e.rv)) { e.rv = [...new Set(e.rv.map(n => Math.trunc(num(n))).filter(n => n >= 1 && n <= 365))].sort((a, b) => a - b).slice(0, 6); if (!e.rv.length) delete e.rv; } else delete e.rv;
     e.asr.forEach(x => { x.id = id(x.id); x.m = id(x.m); x.s = id(x.s); x.st = Math.min(this._esIV(e).length - 1, Math.max(0, Math.trunc(num(x.st)))); x.due = num(x.due); });
     e.mats.forEach(m => { m.id = id(m.id); m.meta = num(m.meta); m.ci = Math.max(0, Math.trunc(num(m.ci))); if (m.arq) m.arq = 1; else delete m.arq; });
@@ -6035,6 +6150,7 @@ const GuiaUI = {
     const el = document.getElementById('estudosContent'); if (!el) return;
     let v = this._esV || 'hoje'; if (v === 'painel') v = this._esV = 'analise'; const e = this._es();
     if (this._esConvAviso) { this._esConvAviso = false; this._esSave(e); this.showToast('Metas das matérias convertidas para horas por dia', 5000); }
+    this._esMarcoAviso(e);
     const body = { hoje: () => this._esHoje(e), edital: () => this._esEdital(e), cartoes: () => this._esCartoes(e), analise: () => this._esAnalise(e), ciclo: () => this._esCiclo(e), sessao: () => this._esSessao(e), quest: () => this._esQuest(e), rev: () => this._esRev(e), conf: () => this._esConf(e) }[v]();
     const nav = v === 'rev' ? '' : `<div class="es-tabs">${[['hoje', 'Hoje'], ['ciclo', 'Ciclo'], ['edital', (this._esObjCfg(e) || { tab: 'Edital' }).tab], ['cartoes', 'Cartões'], ['analise', 'Análise']].map(([k, t]) => `<button type="button" class="es-tab${v === k ? ' on' : ''}" onclick="GuiaUI.esGo('${k}')">${t}</button>`).join('')}</div>`;
     el.innerHTML = `<div class="es-top"><button class="hd-back" onclick="GuiaUI.switchTab('inicio')" aria-label="Voltar ao início"><i data-lucide="chevron-left" width="18" height="18" stroke-width="2.2"></i></button><button class="es-more" onclick="GuiaUI.esMore()" aria-label="Mais opções">⋯</button></div>${this._esMini(e, v)}<h2 class="s-title" style="margin-top:6px;">Estudos</h2><p class="s-sub" style="margin-top:2px;">O que vamos estudar hoje?</p>${nav}${body}`;
@@ -6112,6 +6228,111 @@ const GuiaUI = {
     const e = this._es(), i = e.asr.findIndex(x => x.id === id); if (i < 0) return; const prev = { ...e.asr[i] }, msg = this._esRvAdv(e, i);
     this._esSave(e); this.renderEstudos();
     this.showUndo(msg, () => { const z = this._es(), j = z.asr.findIndex(x => x.id === id); if (j >= 0) z.asr[j] = prev; else z.asr.splice(Math.min(i, z.asr.length), 0, prev); this._esSave(z); this.renderEstudos(); });
+  },
+  /* ── Compartilhar progresso (v7.17): cards para as redes, criados no aparelho. Marcos: o maior de cada tipo. ── */
+  _ES_MC: { seq: [7, 14, 30, 60, 100, 200, 365], horas: [10, 50, 100, 250, 500, 1000, 2000], quest: [100, 500, 1000, 2500, 5000, 10000], dom: [5, 10, 25, 50, 100] },
+  _ES_MCD: { seq: ['dias seguidos', 'estudando todos os dias'], horas: ['horas de estudo', 'registradas no O Guia'], quest: ['questões', 'resolvidas e registradas'], dom: ['assuntos dominados', 'do meu edital'] },
+  _esMarcoTot(e) {
+    const k = this._esStreak(e), nq = e.qs.reduce((a, x) => a + x.n, 0), ac = e.qs.reduce((a, x) => a + x.a, 0);
+    return { seq: k.rec, atual: k.atual, horas: Math.floor(e.logs.reduce((a, l) => a + (l.min || 0), 0) / 60), quest: nq, acerto: nq ? Math.round(ac / nq * 100) : null, dom: e.ass.filter(x => this._esSt(e, x.id).st === 'dom').length };
+  },
+  _esMarcoKeys(e) { const t = this._esMarcoTot(e), out = []; Object.keys(this._ES_MC).forEach(tp => this._ES_MC[tp].forEach(v => { if (t[tp] >= v) out.push(tp + v); })); return out; },
+  _esMarcos(e) {
+    const t = this._esMarcoTot(e), N = n => n.toLocaleString('pt-BR'), out = [];
+    Object.keys(this._ES_MC).forEach(tp => {
+      const L = this._ES_MC[tp], v = L.filter(x => t[tp] >= x).pop(); if (!v) return;
+      const px = L.find(x => x > v), d = this._ES_MCD[tp];
+      out.push({ k: tp + v, tp, v, big: N(v), unidade: d[0], frase: d[1], rot: `${N(v)} ${d[0]}`, prox: px ? `Próximo marco: ${N(px)} ${d[0]}` : '', prog: px ? (t[tp] - v) / (px - v) : 1, t });
+    });
+    return out;
+  },
+  /* ao abrir o Estudos: se um marco novo foi alcançado, avisa uma vez e oferece compartilhar (o que já existia antes desta versão não conta como novo) */
+  _esMarcoAviso(e) {
+    if (!e.mats.length && !e._arq.mats.length) return;
+    const ks = this._esMarcoKeys(e);
+    if (!Array.isArray(e.mcs)) { e.mcs = ks; this._esSave(e); return; }
+    const nv = ks.filter(k => !e.mcs.includes(k)); if (!nv.length) return;
+    e.mcs = e.mcs.concat(nv); this._esSave(e);
+    const m = this._esMarcos(e).find(x => nv.includes(x.k)); if (m) this.showUndo('Novo marco: ' + m.rot + '!', () => this.esShare(m.k), 12000, 'Compartilhar');
+  },
+  esShare(k) {
+    const e = this._es(), ms = this._esMarcos(e);
+    this._shS = { tipo: k && ms.some(m => m.k === k) ? 'marco' : 'semana', fundo: 'app', foto: null, marco: k || null, o: { acerto: true, seq: true, mats: true, obj: true } };
+    this._esSheet('Compartilhar progresso', `<div style="display:flex;justify-content:center;margin:0 0 14px;"><canvas id="shCv" width="1080" height="1920" style="width:min(56vw,224px);height:auto;aspect-ratio:9/16;border-radius:14px;box-shadow:var(--shadow-md);background:var(--bg);"></canvas></div><p id="shMsg" class="es-hint2" style="text-align:center;margin:0 0 12px;display:none;"></p><div id="shCtl"></div><input type="file" id="shFile" accept="image/*" style="display:none;" onchange="GuiaUI.esShFoto(this)">`);
+    this._esShRefresh();
+  },
+  _esShSpec(e, ms) {
+    const S = this._shS, o = S.o, hoje = this._esDia(Date.now()), MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'], DS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], N = n => n.toLocaleString('pt-BR');
+    const obj = o.obj && e.obj && e.obj.nome ? e.obj.nome : '';
+    if (S.tipo === 'marco' && ms.length) {
+      const m = ms.find(x => x.k === S.marco) || ms[0], t = m.t, hd = new Date(), sub = [];
+      if (m.tp !== 'horas') sub.push({ rot: 'Horas no total', val: t.horas + ' h' });
+      if (o.acerto && t.acerto != null && m.tp !== 'quest') sub.push({ rot: 'Acerto geral', val: t.acerto + '%', sub: N(t.quest) + (t.quest === 1 ? ' questão' : ' questões') });
+      if (o.acerto && t.acerto != null && m.tp === 'quest') sub.push({ rot: 'Acerto geral', val: t.acerto + '%' });
+      if (o.seq && m.tp !== 'seq' && t.atual > 0) sub.push({ rot: 'Sequência', val: String(t.atual), sub: t.atual === 1 ? 'dia seguido' : 'dias seguidos' });
+      return { ok: true, tipo: 'marco', periodo: `${hd.getDate()} ${MES[hd.getMonth()]} ${hd.getFullYear()}`, big: m.big, unidade: m.unidade, frase: m.frase, prog: m.prog, prox: m.prox, objetivo: obj, sub: sub.slice(0, 3), k: m.k };
+    }
+    const dias = [], mp = {}, ini = new Date(hoje); ini.setDate(ini.getDate() - 6);
+    for (let i = 0; i < 7; i++) { const d = new Date(hoje); d.setDate(d.getDate() - 6 + i); dias.push({ l: DS[d.getDay()], min: 0, hoje: i === 6, t: this._esDia(d.getTime()) }); }
+    const por = {}; e.logs.forEach(l => { const d = dias.find(x => x.t === this._esDia(l.t)); if (d && l.min > 0) { d.min += l.min; por[l.m || ''] = (por[l.m || ''] || 0) + l.min; } });
+    const info = id => { const m = e.mats.find(x => x.id === id) || e._arq.mats.find(x => x.id === id); return m ? { nome: m.nome, cor: this._ES_PAL[(m.ci != null ? m.ci : 0) % 12] } : null; };
+    let L = Object.keys(por).map(id => Object.assign({ min: por[id] }, info(id) || { nome: 'Outras', cor: '#94A3B8' })).sort((a, b) => b.min - a.min);
+    if (L.length > 4) { const rest = L.slice(3).reduce((a, x) => a + x.min, 0); L = L.slice(0, 3).concat([{ nome: 'Outras', cor: '#94A3B8', min: rest }]); }
+    const qn = e.qs.filter(x => this._esDia(x.t) >= dias[0].t), nq = qn.reduce((a, x) => a + x.n, 0), na = qn.reduce((a, x) => a + x.a, 0), sq = this._esStreak(e).atual, d1 = new Date(dias[0].t), d2 = new Date(hoje);
+    const min = dias.reduce((a, x) => a + x.min, 0);
+    return { ok: min > 0, tipo: 'semana', periodo: d1.getMonth() === d2.getMonth() ? `${d1.getDate()} a ${d2.getDate()} ${MES[d2.getMonth()]}` : `${d1.getDate()} ${MES[d1.getMonth()]} a ${d2.getDate()} ${MES[d2.getMonth()]}`, objetivo: obj, min, dias: dias.map(x => ({ l: x.l, min: x.min, hoje: x.hoje })), acerto: o.acerto && nq > 0 ? Math.round(na / nq * 100) : null, nq, seq: o.seq && sq > 0 ? sq : null, mats: o.mats && L.length ? L : null };
+  },
+  _esShRefresh() {
+    const S = this._shS, el = document.getElementById('shCtl'); if (!S || !el) return;
+    const e = this._es(), ms = this._esMarcos(e); if (S.tipo === 'marco' && !ms.length) S.tipo = 'semana';
+    S.spec = this._esShSpec(e, ms); const ok = S.spec.ok, can = !!navigator.share, tp = S.tipo;
+    const opt = (id, t) => `<label style="display:flex;gap:10px;align-items:center;font-size:13px;color:var(--ink-2);margin:8px 0;"><input type="checkbox" id="shO_${id}"${S.o[id] ? ' checked' : ''} onchange="GuiaUI.esShSet()"> ${t}</label>`;
+    const lb = t => `<div style="font-size:12px;font-weight:700;color:var(--ink-2);margin:14px 0 6px;">${t}</div>`;
+    const fundos = [['app', 'Verde'], ['escuro', 'Escuro'], ['foto', S.foto ? 'Minha foto ✓' : 'Minha foto']];
+    const mk = S.spec.k || S.marco;
+    el.innerHTML = (ms.length ? this._esChips('shTipo', [['semana', 'Minha semana'], ['marco', 'Marco']], tp === 'marco' ? 1 : 0, 'GuiaUI.esShSet()') : `<p class="es-hint2" style="margin:0 0 6px;">Seu primeiro marco chega com 7 dias seguidos, 10 horas de estudo, 100 questões ou 5 assuntos dominados.</p>`)
+      + (tp === 'marco' && ms.length > 1 ? lb('Qual marco') + this._esChips('shMk', ms.map(m => [m.k, m.rot]), Math.max(0, ms.findIndex(m => m.k === mk)), 'GuiaUI.esShSet()') : '')
+      + lb('Fundo') + this._esChips('shFund', fundos, Math.max(0, fundos.findIndex(f => f[0] === S.fundo)), 'GuiaUI.esShSet()') + (S.foto ? `<button type="button" class="btn btn-secondary" style="width:100%;margin-top:8px;" onclick="document.getElementById('shFile').click()">Trocar foto</button>` : '')
+      + lb('O que mostrar') + opt('acerto', 'Acerto das questões') + opt('seq', 'Sequência de dias') + (tp === 'semana' ? opt('mats', 'Matérias (gráfico de pizza)') : '') + opt('obj', 'Nome do objetivo')
+      + `<div style="display:flex;gap:10px;margin-top:14px;">${can ? `<button class="btn btn-primary" style="flex:1;"${ok ? '' : ' disabled'} onclick="GuiaUI.esShSend()">Compartilhar</button>` : ''}<button class="btn ${can ? 'btn-secondary' : 'btn-primary'}" style="flex:1;"${ok ? '' : ' disabled'} onclick="GuiaUI.esShSave()">Salvar imagem</button></div><p class="field-hint" style="margin-top:10px;">A imagem é criada no seu aparelho e só sai daqui se você compartilhar. Nada é enviado para servidor.</p>`;
+    const cv = document.getElementById('shCv'), mg = document.getElementById('shMsg');
+    if (cv) cv.style.display = ok ? '' : 'none'; if (mg) { mg.style.display = ok ? 'none' : ''; mg.textContent = 'Ainda não há estudo registrado nos últimos 7 dias. Faça uma sessão e volte aqui.'; }
+    if (ok) this._esShDraw();
+  },
+  esShSet() {
+    const S = this._shS; if (!S) return; const v = n => this._esVal(n);
+    S.tipo = v('shTipo') || S.tipo; S.marco = v('shMk') || S.marco; const f = v('shFund') || S.fundo;
+    ['acerto', 'seq', 'mats', 'obj'].forEach(k => { const el = document.getElementById('shO_' + k); if (el) S.o[k] = el.checked; });
+    if (f === 'foto' && !S.foto) { this._esShRefresh(); const fi = document.getElementById('shFile'); if (fi) fi.click(); return; }
+    S.fundo = f; this._esShRefresh();
+  },
+  async esShFoto(inp) {
+    const f = inp.files && inp.files[0]; if (!f || !this._shS) return;
+    try {
+      let im; try { im = await createImageBitmap(f); } catch (x) { im = await new Promise((ok, no) => { const i = new Image(), u = URL.createObjectURL(f); i.onload = () => { URL.revokeObjectURL(u); ok(i); }; i.onerror = no; i.src = u; }); }
+      const sc = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      if (im.close) im.close(); this._shS.foto = c; this._shS.fundo = 'foto'; this._esShRefresh();
+    } catch (x) { this.showToast('Não foi possível abrir essa foto.', 4000); }
+    inp.value = '';
+  },
+  async _esShDraw() {
+    const S = this._shS, cv = document.getElementById('shCv'); if (!cv || !S || !S.spec) return; const tok = this._shTok = (this._shTok || 0) + 1;
+    try { await Promise.all(['400', '500', '600', '700'].map(w => document.fonts.load(w + ' 40px Outfit'))); } catch (x) {}
+    if (tok !== this._shTok || !document.getElementById('shCv')) return;
+    try { if (!GuiaShare.render(cv, Object.assign({}, S.spec, { fundo: S.fundo, foto: S.foto }))) throw new Error('sem canvas'); } catch (x) { this.showToast('Não foi possível criar a imagem neste aparelho.', 4000); }
+  },
+  async _esShBlob() { const cv = document.getElementById('shCv'); if (!cv || !this._shS || !this._shS.spec || !this._shS.spec.ok) return null; await this._esShDraw(); return await new Promise(r => cv.toBlob(r, 'image/png')); },
+  _esShNome() { const d = new Date(), q = n => String(n).padStart(2, '0'); return `o-guia-${this._shS.spec.tipo === 'marco' ? 'marco' : 'semana'}-${d.getFullYear()}-${q(d.getMonth() + 1)}-${q(d.getDate())}.png`; },
+  async esShSend() {
+    const b = await this._esShBlob(); if (!b) { this.showToast('Não foi possível criar a imagem.', 4000); return; }
+    const f = new File([b], this._esShNome(), { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: 'O Guia' }); } catch (x) { if (x && x.name !== 'AbortError') this.esShSave(); } return; }
+    this.esShSave();
+  },
+  async esShSave() {
+    const b = await this._esShBlob(); if (!b) { this.showToast('Não foi possível criar a imagem.', 4000); return; }
+    const u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = this._esShNome(); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+    this.showToast('Imagem salva no aparelho', 3500);
   },
   esRvForm() {
     const e = this._es(), iv = this._esIV(e), same = (a, b) => a.length === b.length && a.every((n, i) => n === b[i]), pi = this._ES_RV.findIndex(r => same(r[2], iv));
@@ -6523,7 +6744,7 @@ const GuiaUI = {
       det = tt(M[11]); sum = tot ? `Horas por mês. ${this._esH(tot)} em 12 meses · melhor mês: ${MES[best.m]} (${this._esH(best.min)})` : 'Sem estudo registrado nos últimos 12 meses.';
     }
     const lg = leg ? `<div class="es-lg"><span>menos</span>${['#EBF3EE', '#C6F0D8', '#2ECC71', '#1A9648', '#0C4424'].map(c => `<span><i style="background:${c}"></i></span>`).join('')}<span>mais</span></div>` : '';
-    return `<div class="es-card"><div class="es-h">Constância</div>${tg}${body}<p id="esHmD" class="es-hint2" style="margin:12px 0 0;font-weight:600;color:var(--ink-2);">${det}</p><p class="es-hint2" style="margin:4px 0 0;">${sum}</p>${lg}</div>`;
+    return `<div class="es-card"><div class="es-h">Constância</div>${tg}${body}<p id="esHmD" class="es-hint2" style="margin:12px 0 0;font-weight:600;color:var(--ink-2);">${det}</p><p class="es-hint2" style="margin:4px 0 0;">${sum}</p>${lg}<button type="button" class="btn btn-secondary" style="width:100%;margin-top:14px;" onclick="GuiaUI.esShare()">Compartilhar minha semana</button></div>`;
   },
   esHP(k) { this._esHP = ['mes', 'tri', 'ano'].includes(k) ? k : 'mes'; this.renderEstudos(); },
   esHMes(d) { this._esHO = Math.min(0, Math.max(-24, (this._esHO || 0) + d)); this.renderEstudos(); },
@@ -6672,7 +6893,7 @@ const GuiaUI = {
   _esSheet(t, html) { document.getElementById('sheet').innerHTML = `<div class="sheet-grab"></div><div class="sheet-hd"><div class="sheet-t">${t}</div><button class="sheet-x" onclick="GuiaUI.closeSheet()" aria-label="Fechar">×</button></div>${html}`; document.getElementById('sheetOv').classList.add('show'); document.body.style.overflow = 'hidden'; applyIcons(); },
   _esOpt(ic, t, d, fn) { return `<button class="hm-card full" style="display:flex;align-items:center;gap:14px;margin-bottom:10px;width:100%;" onclick="${fn}"><div class="hm-ic"><i data-lucide="${Icons[ic] ? ic : 'info'}" width="18" height="18" stroke-width="1.8"></i></div><div style="flex:1;text-align:left;"><div class="hm-et">${t}</div><div class="hm-sub">${d}</div></div><span style="color:var(--ink-3);font-size:20px;">›</span></button>`; },
   esPlus() { const g = v => `GuiaUI.closeSheet();GuiaUI.esGo('${v}')`; this._esSheet('Registrar', this._esOpt('clock', 'Sessão de estudo', 'Cronômetro ou minutos já estudados.', g('sessao')) + this._esOpt('check', 'Questões', 'Acerto, confiança e motivo do erro.', g('quest')) + this._esOpt('book-open', 'Novo cartão', 'Pergunta e resposta para revisar.', g('cartoes'))); },
-  esMore() { const e = this._es(), c = this._esObjCfg(e); this._esSheet('Estudos', this._esOpt('landmark', 'Meu objetivo', c ? c.nome + (e.obj.nome ? ' · ' + this._esEsc(e.obj.nome) : '') : 'Concurso, Enem, CNH ou curso.', c ? 'GuiaUI.esObjForm()' : 'GuiaUI.esObjEscolha()') + this._esOpt('layers', 'Matérias e assuntos', 'Metas de horas e a lista ' + (c ? c.de : 'do edital') + '.', "GuiaUI.closeSheet();GuiaUI.esGo('conf')") + this._esOpt('refresh-cw', 'Intervalos de revisão', 'Hoje: ' + this._esLista(this._esIV(e)) + ' ' + (this._esIV(e).slice(-1)[0] === 1 ? 'dia' : 'dias') + '. Dá para mudar.', 'GuiaUI.esRvForm()') + this._esOpt('shield-check', 'Backup dos dados', 'Exportar ou importar tudo.', 'GuiaUI.esBackup()')); },
+  esMore() { const e = this._es(), c = this._esObjCfg(e); this._esSheet('Estudos', this._esOpt('landmark', 'Meu objetivo', c ? c.nome + (e.obj.nome ? ' · ' + this._esEsc(e.obj.nome) : '') : 'Concurso, Enem, CNH ou curso.', c ? 'GuiaUI.esObjForm()' : 'GuiaUI.esObjEscolha()') + this._esOpt('layers', 'Matérias e assuntos', 'Metas de horas e a lista ' + (c ? c.de : 'do edital') + '.', "GuiaUI.closeSheet();GuiaUI.esGo('conf')") + this._esOpt('share-2', 'Compartilhar progresso', 'Crie uma imagem da sua semana ou de um marco para as redes.', 'GuiaUI.esShare()') + this._esOpt('refresh-cw', 'Intervalos de revisão', 'Hoje: ' + this._esLista(this._esIV(e)) + ' ' + (this._esIV(e).slice(-1)[0] === 1 ? 'dia' : 'dias') + '. Dá para mudar.', 'GuiaUI.esRvForm()') + this._esOpt('shield-check', 'Backup dos dados', 'Exportar ou importar tudo.', 'GuiaUI.esBackup()')); },
   esBackup() { this._esSheet('Backup', this._bkHTML()); },
 
   showUndo(msg, fn, duration = 7000, lbl = 'Desfazer') {

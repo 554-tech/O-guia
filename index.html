@@ -2669,7 +2669,7 @@ const ValuationEngine = {
 /* ──────────────────────────────────────────
    GuiaUI — navegação, renderização, eventos
 ────────────────────────────────────────── */
-/* ── GuiaShare (v7.17): desenha os cards de compartilhamento (1080×1920) num canvas, tudo no próprio aparelho. ── */
+/* ── GuiaShare (v7.22): desenha os cards de compartilhamento (1080×1920) num canvas, tudo no próprio aparelho. ── */
 const GuiaShare = {
   W: 1080, H: 1920, M: 72,
   FONT: "'Outfit','Inter','Segoe UI',system-ui,sans-serif",
@@ -2722,7 +2722,7 @@ const GuiaShare = {
   },
   render(cv, S) {
     cv.width = this.W; cv.height = this.H; const c = cv.getContext('2d'); if (!c) return false; this._bg(c, S); this._head(c, S);
-    if (S.tipo === 'marco') this._marco(c, S); else this._semana(c, S);
+    if (S.tipo === 'marco' || S.tipo === 'sessao' || S.tipo === 'prova') this._marco(c, S); else if (S.tipo === 'jornada') this._jornada(c, S); else this._semana(c, S);
     this._foot(c); return true;
   },
   /* ───────── Resumo da semana ───────── */
@@ -2765,10 +2765,30 @@ const GuiaShare = {
     T.forEach((t, i) => { const x = M + i * (w + gp); this._glass(c, x, y, w, h); this._t(c, t.rot, x + 40, y + 62, { size: 34, w: 500, a: .85, max: w - 80 }); this._t(c, t.val, x + 40, y + 140, { size: 84, w: 700, max: w - 80 }); if (t.sub) this._t(c, t.sub, x + 40, y + 180, { size: 32, w: 400, a: .75, max: w - 80 }); });
   },
   _hm(m) { m = Math.round(m); const h = Math.floor(m / 60), x = m % 60; return h ? (x ? h + 'h' + String(x).padStart(2, '0') : h + 'h') : x + 'min'; },
-  /* ───────── Marco ───────── */
+  /* ───────── Minha jornada ───────── */
+  _jornada(c, S) {
+    const M = this.M, IW = this.W - 2 * M, B = [];
+    B.push({ h: S.objetivo ? 160 : 104, draw: y => { this._t(c, 'Minha jornada', M, y + 76, { size: 78, w: 700, max: IW }); if (S.objetivo) this._t(c, S.objetivo, M, y + 138, { size: 42, w: 400, a: .8, max: IW }); } });
+    B.push({ h: 270, draw: y => {
+      const h = Math.floor(S.min / 60), base = y + 190;
+      if (h) { const w = this._t(c, h.toLocaleString('pt-BR'), M, base, { size: 230, w: 700 }); this._t(c, 'h', M + w + 12, base, { size: 96, w: 600, a: .9 }); }
+      else { const w = this._t(c, String(Math.round(S.min)), M, base, { size: 230, w: 700 }); this._t(c, 'min', M + w + 12, base, { size: 96, w: 600, a: .9 }); }
+      this._t(c, S.caption, M, y + 262, { size: 44, w: 400, a: .85, max: IW });
+    } });
+    if (S.heat) B.push({ h: 370, draw: y => this._heat(c, y, S.heat) });
+    if (S.tiles && S.tiles.length) { const rows = []; for (let i = 0; i < S.tiles.length; i += 2) rows.push(S.tiles.slice(i, i + 2)); B.push({ h: rows.length * 200 + (rows.length - 1) * 28, draw: y => rows.forEach((r, i) => this._tiles(c, y + i * 228, r, 200)) }); }
+    this._stack(c, 222, this.H - 196, B);
+  },
+  /* constância das últimas 26 semanas (182 dias, de cima para baixo, semana por semana; valor < 0 = dia que ainda não chegou) */
+  _heat(c, y, H) {
+    const M = this.M, IW = this.W - 2 * M; this._glass(c, M, y, IW, 370); this._t(c, 'Constância · últimos 6 meses', M + 44, y + 74, { size: 36, w: 500, a: .85 });
+    const gp = 6, sq = Math.floor((IW - 88 - 25 * gp) / 26), x0 = M + 44 + Math.floor((IW - 88 - (26 * sq + 25 * gp)) / 2), y0 = y + 110, col = m => m <= 0 ? 'rgba(255,255,255,.14)' : m < 30 ? 'rgba(46,204,113,.40)' : m < 90 ? 'rgba(46,204,113,.70)' : m < 180 ? '#2ECC71' : '#C6F0D8';
+    for (let k = 0; k < 26; k++) for (let r = 0; r < 7; r++) { const v = H[k * 7 + r]; if (v == null || v < 0) continue; this._rr(c, x0 + k * (sq + gp), y0 + r * (sq + gp), sq, sq, 6); c.fillStyle = col(v); c.fill(); }
+  },
+  /* ───────── Marco, sessão e contagem regressiva ───────── */
   _marco(c, S) {
     const W = this.W, M = this.M, cx = W / 2;
-    c.font = this._f(600, 38); const lab = 'MARCO ALCANÇADO', pw = c.measureText(lab).width + 90;
+    c.font = this._f(600, 38); const lab = S.pill || 'MARCO ALCANÇADO', pw = c.measureText(lab).width + 90;
     this._rr(c, cx - pw / 2, 250, pw, 80, 40); c.fillStyle = 'rgba(46,204,113,.28)'; c.fill(); c.lineWidth = 2; c.strokeStyle = 'rgba(198,240,216,.5)'; c.stroke(); this._t(c, lab, cx, 303, { size: 38, w: 600, al: 'center', col: '#C6F0D8' });
     const cy = 790, R = 330;
     c.beginPath(); c.arc(cx, cy, R, 0, 7); c.lineWidth = 34; c.strokeStyle = 'rgba(255,255,255,.14)'; c.stroke();
@@ -5726,7 +5746,7 @@ const GuiaUI = {
   _bkUso() { const mb = GuiaState.uso() / 1048576; return mb < 0.1 ? 'menos de 0,1 MB' : mb.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' MB'; },
 
   _bkData() {
-    return JSON.stringify({ app: 'o-guia', versao: '7.18', exportadoEm: new Date().toISOString(), dados: GuiaState._load() }, null, 2);
+    return JSON.stringify({ app: 'o-guia', versao: '7.22', exportadoEm: new Date().toISOString(), dados: GuiaState._load() }, null, 2);
   },
 
   _bkFeito() { GuiaState.set('bkAt', new Date().toISOString()); this.renderHome(); },
@@ -5875,7 +5895,12 @@ const GuiaUI = {
     const img = x => (typeof x === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(x)) ? x : null;
     const ok  = x => x && typeof x === 'object';
     ['mats', 'ass', 'logs', 'cards', 'revs', 'qs', 'asr', 'sim'].forEach(k => { e[k] = e[k].filter(ok); });
-    e.sim.forEach(x => { x.t = num(x.t); x.n = Math.max(0, num(x.n)); x.a = Math.min(x.n, Math.max(0, num(x.a))); x.min = Math.max(0, num(x.min)); x.nome = String(x.nome == null ? '' : x.nome).slice(0, 40); });
+    e.sim.forEach(x => { x.t = num(x.t); x.n = Math.max(0, num(x.n)); x.a = Math.min(x.n, Math.max(0, num(x.a))); x.min = Math.max(0, num(x.min)); x.nome = String(x.nome == null ? '' : x.nome).slice(0, 40);
+      if (Array.isArray(x.ms)) {
+        const g = {}; x.ms.forEach(r => { if (!r || typeof r !== 'object') return; const m = id(r.m), n = Math.max(0, Math.trunc(num(r.n))), a = Math.min(n, Math.max(0, Math.trunc(num(r.a)))); if (!m || n <= 0) return; const o = g[m] || (g[m] = { m, n: 0, a: 0 }); o.n += n; o.a += a; });
+        x.ms = Object.values(g).slice(0, 40); if (x.ms.length) { x.n = x.ms.reduce((t, r) => t + r.n, 0); x.a = x.ms.reduce((t, r) => t + r.a, 0); } else delete x.ms;
+      } else delete x.ms;
+    });
     if (Array.isArray(e.mcs)) e.mcs = e.mcs.filter(k => typeof k === 'string' && /^[a-z]{2,6}\d{1,5}$/.test(k)).slice(0, 80); else delete e.mcs;
     if (Array.isArray(e.rv)) { e.rv = [...new Set(e.rv.map(n => Math.trunc(num(n))).filter(n => n >= 1 && n <= 365))].sort((a, b) => a - b).slice(0, 6); if (!e.rv.length) delete e.rv; } else delete e.rv;
     e.asr.forEach(x => { x.id = id(x.id); x.m = id(x.m); x.s = id(x.s); x.st = Math.min(this._esIV(e).length - 1, Math.max(0, Math.trunc(num(x.st)))); x.due = num(x.due); });
@@ -6038,7 +6063,13 @@ const GuiaUI = {
     if (k === 'logs') { ttl = 'Corrigir sessão'; let h = Math.floor(x.min / 60), m = Math.round(x.min - h * 60); if (m === 60) { h++; m = 0; }
       body = `<label style="${LB}">Tempo estudado</label>${two(inp('esXh', h, 'horas'), inp('esXm', m, 'minutos'))}<label style="${LB}">Tipo</label>${this._esChips('esXt', this._ES_TIPOS, Math.max(0, this._ES_TIPOS.findIndex(y => y[0] === x.tipo)))}<label style="${LB}" for="esXp">Onde você parou (opcional)</label><input id="esXp" class="es-in" maxlength="60" value="${this._esEsc(x.pp || '')}">`; }
     else if (k === 'qs') { ttl = 'Corrigir questões'; body = `<label style="${LB}">Questões e acertos</label>${two(inp('esXq', x.n, 'questões'), inp('esXa', x.a, 'acertos'))}${x.conf === 0 ? `<label style="${LB}">Tempo gasto em minutos (opcional)</label>${inp('esXm', x.min || '', 'minutos')}` : ''}`; }
-    else { ttl = 'Corrigir simulado'; body = `<label style="${LB}" for="esXn">Nome ou banca</label><input id="esXn" class="es-in" maxlength="40" value="${this._esEsc(x.nome || '')}"><label style="${LB}">Questões e acertos</label>${two(inp('esXq', x.n, 'questões'), inp('esXa', x.a, 'acertos'))}<label style="${LB}">Tempo gasto em minutos (opcional)</label>${inp('esXm', x.min || '', 'minutos')}`; }
+    else {
+      ttl = 'Corrigir simulado'; const nome = `<label style="${LB}" for="esXn">Nome ou banca</label><input id="esXn" class="es-in" maxlength="40" value="${this._esEsc(x.nome || '')}">`, tempo = `<label style="${LB}">Tempo gasto em minutos (opcional)</label>${inp('esXm', x.min || '', 'minutos')}`;
+      if (x.ms) {
+        const ids = [...new Set(e.mats.map(m => m.id).concat(x.ms.map(r => r.m)))];
+        body = nome + `<label style="${LB}">Questões e acertos por matéria</label>` + ids.map(id => { const r = x.ms.find(z => z.m === id); return `<div class="es-as" style="padding:6px 0;gap:8px;"><span style="flex:1;min-width:0;font-size:13.5px;color:var(--ink);">${this._esEsc(this._esMatNome(e, id))}</span><input id="esXMq_${id}" class="es-in" style="margin:0;width:88px;" inputmode="numeric" placeholder="questões" value="${r ? r.n : ''}" aria-label="Questões"><input id="esXMa_${id}" class="es-in" style="margin:0;width:88px;" inputmode="numeric" placeholder="acertos" value="${r ? r.a : ''}" aria-label="Acertos"></div>`; }).join('') + `<p class="field-hint" style="margin:6px 0 10px;">O total do simulado é a soma das matérias.</p>` + tempo;
+      } else body = nome + `<label style="${LB}">Questões e acertos</label>${two(inp('esXq', x.n, 'questões'), inp('esXa', x.a, 'acertos'))}` + tempo;
+    }
     this._esSheet(ttl, body + `<button class="btn btn-primary" style="width:100%;margin-top:4px;" onclick="GuiaUI.esEdOk('${k}',${i},${t})">Salvar correção</button>`);
   },
   esEdOk(k, i, t) {
@@ -6048,8 +6079,10 @@ const GuiaUI = {
       const min = g('esXh') * 60 + g('esXm'); if (min <= 0) { this.showToast('Informe o tempo estudado'); return; } if (min > 1440) { this.showToast('O tempo não pode passar de 24 h'); return; }
       x.min = +min.toFixed(2); x.tipo = this._esVal('esXt') || x.tipo; const ppE = document.getElementById('esXp'), pp = ppE ? ppE.value.trim().slice(0, 60) : ''; if (pp) x.pp = pp; else delete x.pp;
     } else {
-      const n = Math.round(g('esXq')), a = Math.round(g('esXa')); if (n < 1 || a > n) { this.showToast('Confira questões e acertos'); return; }
-      x.n = n; x.a = a;
+      let n, a, ms = null;
+      if (k === 'sim' && x.ms) { const r = this._esSimRows(e, [...new Set(e.mats.map(m => m.id).concat(x.ms.map(z => z.m)))], 'esXM'); if (!r) return; n = r.n; a = r.a; ms = r.rows; }
+      else { n = Math.round(g('esXq')); a = Math.round(g('esXa')); if (n < 1 || a > n) { this.showToast('Confira questões e acertos'); return; } }
+      x.n = n; x.a = a; if (ms) x.ms = ms;
       if (k === 'qs') { if (a >= n) delete x.why;
         if (x.conf === 0) { const m = Math.round(g('esXm')); if (m > 1440) { this.showToast('O tempo não pode passar de 24 h'); return; } x.min = m; e.logs = e.logs.filter(l => !(l.lote && l.t === x.t)); if (m > 0) e.logs.push({ t: x.t, m: x.m, s: x.s, tipo: 'que', min: m, lote: 1 }); } }
       else { const m = Math.round(g('esXm')); x.min = m; x.nome = (document.getElementById('esXn').value || '').trim().slice(0, 40); e.logs = e.logs.filter(l => !(l.sim && l.t === x.t)); if (m > 0) e.logs.push({ t: x.t, m: '', s: '', tipo: 'que', min: m, sim: 1 }); }
@@ -6171,6 +6204,9 @@ const GuiaUI = {
         out.push(I(`Para cobrir ${c.lista} até a data, você precisa começar ${st.ritmo} assuntos novos por semana, e começou ${st.novos7} nos últimos 7 dias.`, z && 'Estudar assunto novo', z && `GuiaUI.esBloco('${z.m.id}','${z.a.id}','teo',0)`)); }
       if (st.n >= 10 && st.pct < e.obj.acerto) out.push(I(`Seu acerto dos últimos 30 dias é ${Math.round(st.pct)}%, abaixo da sua meta de ${e.obj.acerto}%.${pior ? ' Comece por ' + this._esEsc(pior.m.nome) + ', onde está mais baixo.' : ''}`, pior && 'Fazer questões', pior && blq(pior.m.id)));
     }
+    { const ls = e.sim.filter(x => x.ms && x.ms.length && x.t >= now - 45 * 864e5).sort((a, b) => b.t - a.t)[0];
+      if (ls) { const meta = e.obj ? e.obj.acerto : 70, w = ls.ms.filter(r => r.n >= 5 && e.mats.some(m => m.id === r.m)).map(r => ({ r, p: r.a / r.n * 100 })).sort((a, b) => a.p - b.p)[0];
+        if (w && w.p < meta) out.push(I(`No último simulado${ls.nome ? ' (' + this._esEsc(ls.nome) + ')' : ''}, ${this._esEsc(nome(w.r.m))} foi a matéria mais fraca: ${Math.round(w.p)}%, abaixo da meta de ${meta}%.`, 'Fazer questões', blq(w.r.m))); } }
     const l14 = e.logs.filter(l => l.t >= d14), t14 = l14.reduce((a, l) => a + l.min, 0);
     if (t14 >= 120) { const pr = l14.filter(l => l.tipo !== 'teo').reduce((a, l) => a + l.min, 0) / t14 * 100;
       if (pr < 30) { const q = !c || c.quest, mt = pior ? pior.m : e.mats.map(m => ({ m, v: l14.filter(l => l.m === m.id).reduce((a, l) => a + l.min, 0) })).sort((a, b) => b.v - a.v)[0].m;
@@ -6193,7 +6229,22 @@ const GuiaUI = {
     if (dow >= 3) e.mats.filter(m => m.meta).forEach(m => { const dn = wl.filter(l => l.m === m.id).reduce((a, l) => a + l.min, 0); if (dn < m.meta * 6 * 60 * .4) out.push(I(`${this._esEsc(m.nome)}: ${this._esH(dn)} de ${this._esH(m.meta * 6 * 60)} planejadas para a semana, e ela já passou da metade.`, 'Iniciar bloco', `GuiaUI.esBloco('${m.id}','${this._esAssPara(e, m.id)}','',0)`)); });
     return out.length ? out.slice(0, 4) : [I('Registre sessões, cartões e questões. Quando houver dados suficientes, os insights aparecem aqui.')];
   },
-  esCartaoDe(mid) { this._esLm = mid; this.esGo('cartoes'); },
+  /* Ilusão de competência (v7.19): dos erros em questões avulsas, quantos foram em questões em que você tinha certeza. */
+  _esIlusao(e, Q) {
+    const er = Q.filter(q => q.conf > 0 && q.a < q.n); if (er.length < 5) return '';
+    const ec = er.filter(q => q.conf === 3); if (!ec.length) return '';
+    const pc = Math.round(ec.length / er.length * 100), g = {};
+    ec.forEach(q => { const k = q.m + '|' + (q.s || ''); g[k] = (g[k] || 0) + 1; });
+    const top = Object.entries(g).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => {
+      const [m, s] = k.split('|'), a = s && e.ass.find(x => x.id === s), mt = e.mats.find(x => x.id === m); if (!mt) return '';
+      return `<div class="es-as" style="padding:8px 0;"><span style="min-width:0;">${this._esEsc(a ? a.nome : mt.nome)}<small class="es-fold-s">${a ? this._esEsc(mt.nome) : 'Todos os assuntos'}</small></span><span style="display:flex;align-items:center;gap:10px;flex:none;"><b style="font-size:13px;">${n} ${n === 1 ? 'erro' : 'erros'}</b><button type="button" class="btn btn-secondary" style="width:auto;padding:7px 12px;font-size:12.5px;" onclick="GuiaUI.esCartaoDe('${m}','${s}','Escreva a pergunta que você errou com certeza e, no verso, a resposta certa.')">Criar cartão</button></span></div>`;
+    }).join('');
+    return `<div class="es-card"><div class="es-h">Ilusão de competência</div><div style="display:flex;align-items:baseline;gap:10px;"><div class="es-num" style="font-size:40px;">${pc}%</div><div style="font-size:13px;color:var(--ink-2);">dos erros foram com certeza (${ec.length} de ${er.length})</div></div><div class="es-ins" style="margin-top:12px;">Erro com certeza é o mais perigoso: você acha que sabe e não sabe. Quanto menor esse número, melhor a sua confiança acompanha o que você realmente domina.</div>${top ? `<div style="margin-top:12px;">${top}</div>` : ''}</div>`;
+  },
+  esCartaoDe(mid, sid, dica) {
+    this._esLm = mid; if (sid != null) this._esLa = sid; this._esDicaC = dica || ''; this.esGo('cartoes');
+    if (dica) setTimeout(() => { const f = document.getElementById('esF'); if (f) { try { f.scrollIntoView({ block: 'center' }); f.focus(); } catch (x) {} } }, 150);
+  },
 
   /* ── REVISÃO POR ASSUNTO (v7.1): revisões agendadas depois de estudar, sem precisar de cartão. Desde a v7.15 os prazos são editáveis (padrão: 1, 7 e 30 dias). ── */
   _ES_RV: [['pad', 'Padrão', [1, 7, 30]], ['ref', 'Reforçada', [1, 3, 7, 15, 30]], ['esp', 'Espaçada', [3, 14, 45]]],
@@ -6262,9 +6313,42 @@ const GuiaUI = {
     this._esSheet('Compartilhar progresso', `<div style="display:flex;justify-content:center;margin:0 0 14px;"><canvas id="shCv" width="1080" height="1920" style="width:min(56vw,224px);height:auto;aspect-ratio:9/16;border-radius:14px;box-shadow:var(--shadow-md);background:var(--bg);"></canvas><img id="shImg" alt="Prévia do card" style="display:none;width:min(56vw,224px);height:auto;aspect-ratio:9/16;border-radius:14px;box-shadow:var(--shadow-md);"></div><p id="shMsg" class="es-hint2" style="text-align:center;margin:0 0 12px;display:none;"></p><div id="shCtl"></div><input type="file" id="shFile" accept="image/*" style="display:none;" onchange="GuiaUI.esShFoto(this)">`);
     this._esShRefresh();
   },
+  /* tipos de card disponíveis (v7.22): sessão (há alguma sessão), prova (data da prova no objetivo), jornada (1 h ou mais de estudo), marco */
+  _esShTipos(e, ms) {
+    const t = [['semana', 'Minha semana']];
+    if (e.logs.some(l => l.min > 0 && !l.sim && !l.lote)) t.push(['sessao', 'Sessão']);
+    if (e.obj && e.obj.data != null && this._esDiasPara(e.obj.data) > 0) t.push(['prova', 'Prova']);
+    if (e.logs.reduce((a, l) => a + (l.min || 0), 0) >= 60) t.push(['jornada', 'Jornada']);
+    if (ms.length) t.push(['marco', 'Marco']);
+    return t;
+  },
+  _ES_SHO: { semana: ['acerto', 'seq', 'mats', 'obj'], sessao: ['seq', 'mats', 'obj'], prova: ['acerto', 'obj'], jornada: ['acerto', 'seq', 'obj'], marco: ['acerto', 'seq', 'obj'] },
+  _esShSpecExtra(e, tp, o, obj) {
+    const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'], q2 = n => String(n).padStart(2, '0'), N = n => n.toLocaleString('pt-BR'), hoje = this._esDia(Date.now()), t = this._esMarcoTot(e), hm = m => GuiaShare._hm(m);
+    if (tp === 'sessao') {
+      const lg = e.logs.filter(l => l.min > 0 && !l.sim && !l.lote).sort((a, b) => b.t - a.t)[0]; if (!lg) return { ok: false, msg: 'Ainda não há sessão registrada.' };
+      const hh = x => { const d = new Date(x); return q2(d.getHours()) + ':' + q2(d.getMinutes()); }, d = new Date(lg.t), today = e.logs.filter(l => this._esDia(l.t) === hoje).reduce((a, l) => a + l.min, 0), meta = e.mats.reduce((a, m) => a + (m.meta || 0), 0) * 60;
+      const mt = e.mats.find(m => m.id === lg.m) || e._arq.mats.find(m => m.id === lg.m), as = e.ass.find(x => x.id === lg.s), tipo = (this._ES_TIPOS.find(x => x[0] === lg.tipo) || [0, 'Estudo'])[1], sub = [{ rot: 'Hoje', val: hm(today) }];
+      if (o.seq && t.atual > 0) sub.push({ rot: 'Sequência', val: String(t.atual), sub: t.atual === 1 ? 'dia seguido' : 'dias seguidos' }); sub.push({ rot: 'Tipo', val: tipo });
+      return { ok: true, tipo: 'sessao', pill: 'SESSÃO CONCLUÍDA', periodo: (this._esDia(lg.t) === hoje ? 'Hoje' : `${d.getDate()} ${MES[d.getMonth()]}`) + (lg.ini && lg.ini < lg.t ? ` · ${hh(lg.ini)}–${hh(lg.t)}` : ''), big: hm(lg.min), unidade: 'de estudo', frase: o.mats && mt ? mt.nome + (as ? ' · ' + as.nome : '') : 'Mais uma sessão concluída', prog: meta > 0 ? Math.min(1, today / meta) : 1, prox: meta > 0 ? `Meta de hoje: ${hm(today)} de ${hm(meta)}` : '', objetivo: obj, sub };
+    }
+    if (tp === 'prova') {
+      const dias = e.obj && e.obj.data != null ? this._esDiasPara(e.obj.data) : null; if (!(dias > 0)) return { ok: false, msg: 'Defina a data da prova no objetivo (menu ⋯) para criar este card.' };
+      const first = e.logs.length ? this._esDia(Math.min(...e.logs.map(l => l.t))) : hoje, fim = hoje + dias * 864e5, prog = fim > first ? Math.max(0, Math.min(1, (hoje - first) / (fim - first))) : 0, df = new Date(fim), sub = [{ rot: 'Horas estudadas', val: t.horas + ' h' }];
+      if (e.ass.length) sub.push({ rot: 'Assuntos dominados', val: `${t.dom} de ${e.ass.length}` }); if (o.acerto && t.acerto != null) sub.push({ rot: 'Acerto geral', val: t.acerto + '%', sub: N(t.quest) + (t.quest === 1 ? ' questão' : ' questões') });
+      return { ok: true, tipo: 'prova', pill: 'CONTAGEM REGRESSIVA', periodo: `Prova: ${df.getDate()} ${MES[df.getMonth()]} ${df.getFullYear()}`, big: String(dias), unidade: dias === 1 ? 'dia para a prova' : 'dias para a prova', frase: 'rumo à aprovação', prog, prox: e.logs.length ? `${Math.round(prog * 100)}% do caminho percorrido` : '', objetivo: obj, sub: sub.slice(0, 3) };
+    }
+    // jornada
+    const tot = e.logs.reduce((a, l) => a + (l.min || 0), 0); if (tot < 60) return { ok: false, msg: 'A jornada aparece depois de 1 hora de estudo registrada.' };
+    const f = new Date(Math.min(...e.logs.map(l => l.t))), dias = Math.max(1, Math.round((hoje - this._esDia(f.getTime())) / 864e5) + 1), mp = {}; e.logs.forEach(l => { const k = this._esDia(l.t); mp[k] = (mp[k] || 0) + (l.min || 0); });
+    const d0 = new Date(this._esWk()); d0.setDate(d0.getDate() - 25 * 7); const heat = []; for (let i = 0; i < 182; i++) { const d = new Date(d0); d.setDate(d0.getDate() + i); const k = d.getTime(); heat.push(k > hoje ? -1 : (mp[k] || 0)); }
+    const tiles = []; if (t.quest > 0) tiles.push({ rot: 'Questões', val: N(t.quest) }); if (o.acerto && t.acerto != null) tiles.push({ rot: 'Acerto geral', val: t.acerto + '%' }); if (t.dom > 0) tiles.push({ rot: 'Assuntos dominados', val: String(t.dom), sub: 'de ' + e.ass.length }); if (o.seq && t.seq > 0) tiles.push({ rot: 'Maior sequência', val: String(t.seq), sub: t.seq === 1 ? 'dia seguido' : 'dias seguidos' });
+    return { ok: true, tipo: 'jornada', periodo: `desde ${f.getDate()} ${MES[f.getMonth()]}`, objetivo: obj, min: tot, caption: `estudadas em ${dias} ${dias === 1 ? 'dia' : 'dias'}`, heat, tiles };
+  },
   _esShSpec(e, ms) {
     const S = this._shS, o = S.o, hoje = this._esDia(Date.now()), MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'], DS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], N = n => n.toLocaleString('pt-BR');
     const obj = o.obj && e.obj && e.obj.nome ? e.obj.nome : '';
+    if (['sessao', 'prova', 'jornada'].includes(S.tipo)) return this._esShSpecExtra(e, S.tipo, o, obj);
     if (S.tipo === 'marco' && ms.length) {
       const m = ms.find(x => x.k === S.marco) || ms[0], t = m.t, hd = new Date(), sub = [];
       if (m.tp !== 'horas') sub.push({ rot: 'Horas no total', val: t.horas + ' h' });
@@ -6285,17 +6369,18 @@ const GuiaUI = {
   },
   _esShRefresh() {
     const S = this._shS, el = document.getElementById('shCtl'); if (!S || !el) return;
-    const e = this._es(), ms = this._esMarcos(e); if (S.tipo === 'marco' && !ms.length) S.tipo = 'semana';
+    const e = this._es(), ms = this._esMarcos(e), tipos = this._esShTipos(e, ms); if (!tipos.some(x => x[0] === S.tipo)) S.tipo = 'semana';
     S.spec = this._esShSpec(e, ms); const ok = S.spec.ok, can = !!navigator.share, tp = S.tipo;
     const opt = (id, t) => `<label style="display:flex;gap:10px;align-items:center;font-size:13px;color:var(--ink-2);margin:8px 0;"><input type="checkbox" id="shO_${id}"${S.o[id] ? ' checked' : ''} onchange="GuiaUI.esShSet()"> ${t}</label>`;
     const lb = t => `<div style="font-size:12px;font-weight:700;color:var(--ink-2);margin:14px 0 6px;">${t}</div>`;
     const fundos = [['app', 'Verde'], ['escuro', 'Escuro'], ['foto', S.foto ? 'Minha foto ✓' : 'Minha foto']];
     const mk = S.spec.k || S.marco;
-    el.innerHTML = (ms.length ? this._esChips('shTipo', [['semana', 'Minha semana'], ['marco', 'Marco']], tp === 'marco' ? 1 : 0, 'GuiaUI.esShSet()') : `<p class="es-hint2" style="margin:0 0 6px;">Seu primeiro marco chega com 7 dias seguidos, 10 horas de estudo, 100 questões ou 5 assuntos dominados.</p>`)
+    const OP = this._ES_SHO[tp] || [], labs = { acerto: 'Acerto das questões', seq: 'Sequência de dias', mats: tp === 'sessao' ? 'Matéria e assunto' : 'Matérias (gráfico de pizza)', obj: 'Nome do objetivo' };
+    el.innerHTML = (tipos.length > 1 ? lb('Qual card') + this._esChips('shTipo', tipos, Math.max(0, tipos.findIndex(x => x[0] === tp)), 'GuiaUI.esShSet()') : '') + (tipos.length < 5 ? `<p class="es-hint2" style="margin:6px 0 0;">Mais cards aparecem conforme você usa o app: sessão concluída, contagem regressiva (com a data da prova no objetivo), jornada (a partir de 1 hora de estudo) e marcos (como 7 dias seguidos ou 10 horas).</p>` : '')
       + (tp === 'marco' && ms.length > 1 ? lb('Qual marco') + this._esChips('shMk', ms.map(m => [m.k, m.rot]), Math.max(0, ms.findIndex(m => m.k === mk)), 'GuiaUI.esShSet()') : '')
       + lb('Fundo') + this._esChips('shFund', fundos, Math.max(0, fundos.findIndex(f => f[0] === S.fundo)), 'GuiaUI.esShSet()') + (S.foto ? `<button type="button" class="btn btn-secondary" style="width:100%;margin-top:8px;" onclick="document.getElementById('shFile').click()">Trocar foto</button>` : '')
-      + lb('O que mostrar') + opt('acerto', 'Acerto das questões') + opt('seq', 'Sequência de dias') + (tp === 'semana' ? opt('mats', 'Matérias (gráfico de pizza)') : '') + opt('obj', 'Nome do objetivo')
-      + (ok ? `<div style="display:flex;gap:10px;margin-top:14px;">${can ? `<button id="shBtnSend" type="button" class="btn btn-primary" style="flex:1;touch-action:manipulation;" disabled onclick="GuiaUI.esShSend()">Preparando…</button>` : ''}<button id="shBtnSave" type="button" class="btn ${can ? 'btn-secondary' : 'btn-primary'}" style="flex:1;touch-action:manipulation;" disabled onclick="GuiaUI.esShSave()">Preparando…</button></div><p class="field-hint" style="margin-top:10px;">Se um botão não abrir nada, segure o dedo sobre a imagem e escolha salvar ou compartilhar. A imagem é criada no seu aparelho; nada é enviado para servidor.</p>` : `<p class="es-hint2" style="margin-top:14px;font-weight:600;color:var(--ink-2);">Ainda não há estudo registrado nos últimos 7 dias, então não há o que mostrar neste card. Faça uma sessão e volte aqui.</p>`);
+      + lb('O que mostrar') + OP.map(k => opt(k, labs[k])).join('')
+      + (ok ? `<div style="display:flex;gap:10px;margin-top:14px;">${can ? `<button id="shBtnSend" type="button" class="btn btn-primary" style="flex:1;touch-action:manipulation;" disabled onclick="GuiaUI.esShSend()">Preparando…</button>` : ''}<button id="shBtnSave" type="button" class="btn ${can ? 'btn-secondary' : 'btn-primary'}" style="flex:1;touch-action:manipulation;" disabled onclick="GuiaUI.esShSave()">Preparando…</button></div><p class="field-hint" style="margin-top:10px;">Se um botão não abrir nada, segure o dedo sobre a imagem e escolha salvar ou compartilhar. A imagem é criada no seu aparelho; nada é enviado para servidor.</p>` : `<p class="es-hint2" style="margin-top:14px;font-weight:600;color:var(--ink-2);">${S.spec.msg || 'Ainda não há estudo registrado nos últimos 7 dias, então não há o que mostrar neste card. Faça uma sessão e volte aqui.'}</p>`);
     if (S.url) { try { URL.revokeObjectURL(S.url); } catch (x) {} S.url = null; } S.blob = S.file = null;
     const cv = document.getElementById('shCv'), im = document.getElementById('shImg');
     if (cv) cv.style.display = ok ? '' : 'none'; if (im) im.style.display = 'none';
@@ -6331,7 +6416,7 @@ const GuiaUI = {
     const bs = document.getElementById('shBtnSend'), bv = document.getElementById('shBtnSave');
     if (bs) { bs.disabled = false; bs.textContent = 'Compartilhar'; } if (bv) { bv.disabled = false; bv.textContent = 'Salvar imagem'; }
   },
-  _esShNome() { const d = new Date(), q = n => String(n).padStart(2, '0'); return `o-guia-${this._shS.spec.tipo === 'marco' ? 'marco' : 'semana'}-${d.getFullYear()}-${q(d.getMonth() + 1)}-${q(d.getDate())}.png`; },
+  _esShNome() { const d = new Date(), q = n => String(n).padStart(2, '0'); return `o-guia-${this._shS.spec.tipo || 'semana'}-${d.getFullYear()}-${q(d.getMonth() + 1)}-${q(d.getDate())}.png`; },
   /* O compartilhamento é chamado direto no toque (sem esperar nada antes), senão o Android pode ignorar o pedido. */
   esShSend() {
     const S = this._shS; if (!S || !S.file) { this.showToast('A imagem ainda está sendo preparada. Toque de novo em um instante.', 3500); return; }
@@ -6443,10 +6528,11 @@ const GuiaUI = {
   /* CARTÕES: revisão espaçada com confiança antes da resposta */
   _esCartoes(e) {
     if (!e.mats.length) return this._esVazio();
-    const due = e.cards.filter(c => c.due <= Date.now()).length, last = e.cards.slice(-10).reverse();
+    const dica = this._esDicaC || ''; this._esDicaC = '';
+    const due = e.cards.filter(c => c.due <= Date.now()).length, Q = this._esCQ || (this._esCQ = { q: '', m: '', n: 20 }); if (Q.m && !e.mats.some(x => x.id === Q.m)) Q.m = '';
     return `${due ? `<button class="btn btn-primary" style="width:100%;margin-bottom:12px;" onclick="GuiaUI.esRevStart()">Revisar ${due} ${due === 1 ? 'cartão' : 'cartões'} agora</button>` : ''}
-      <div class="es-card"><div class="es-h">Novo cartão</div>${this._esSel('esCM', e, this._esLm)}${this._esAs(e, 'esCM', 'esCA')}<textarea id="esF" class="es-in" rows="2" placeholder="Pergunta (frente)"></textarea>${this._esImgPick('f', 'Foto na pergunta (opcional)')}<textarea id="esV" class="es-in" rows="2" placeholder="Resposta (verso)"></textarea>${this._esImgPick('v', 'Foto na resposta (opcional)')}<button class="btn btn-secondary" style="width:100%;" onclick="GuiaUI.esAddCard()">Adicionar cartão</button><p class="field-hint" style="margin-top:10px;">Cartões bons têm uma pergunta só, com resposta curta. A foto é reduzida e fica salva neste aparelho (entra no backup); muitas fotos ocupam espaço.</p></div>
-      ${last.length ? `<div class="es-card"><div class="es-h">${e.cards.length} ${e.cards.length === 1 ? 'cartão' : 'cartões'} no total</div>${last.map(c => `<div class="es-row" style="align-items:center;margin:6px 0;"><span style="flex:1;">${c.fi ? 'Foto · ' : ''}${this._esEsc(c.f).slice(0, 60) || (c.fi ? '' : '(sem texto)')}</span><button class="es-x" onclick="GuiaUI.esDelCard('${c.id}')" aria-label="Apagar">✕</button></div>`).join('')}</div>` : ''}`;
+      <div class="es-card"><div class="es-h">Novo cartão</div>${dica ? `<div class="es-ins" style="margin:0 0 12px;">${this._esEsc(dica)}</div>` : ''}${this._esSel('esCM', e, this._esLm)}${this._esAs(e, 'esCM', 'esCA')}<textarea id="esF" class="es-in" rows="2" placeholder="Pergunta (frente)"></textarea>${this._esImgPick('f', 'Foto na pergunta (opcional)')}<textarea id="esV" class="es-in" rows="2" placeholder="Resposta (verso)"></textarea>${this._esImgPick('v', 'Foto na resposta (opcional)')}<button class="btn btn-secondary" style="width:100%;" onclick="GuiaUI.esAddCard()">Adicionar cartão</button><p class="field-hint" style="margin-top:10px;">Cartões bons têm uma pergunta só, com resposta curta. A foto é reduzida e fica salva neste aparelho (entra no backup); muitas fotos ocupam espaço.</p></div>
+      ${e.cards.length ? `<div class="es-card"><div class="es-h">${e.cards.length} ${e.cards.length === 1 ? 'cartão' : 'cartões'} no total</div>${e.cards.length > 5 ? `<input id="esCQ" type="search" class="es-in" placeholder="Buscar nos cartões" aria-label="Buscar nos cartões" autocomplete="off" value="${this._esEsc(Q.q)}" oninput="GuiaUI.esCBusca(this.value)"><select class="es-in" aria-label="Filtrar por matéria" onchange="GuiaUI.esCFiltro(this.value)"><option value="">Todas as matérias</option>${e.mats.map(m => `<option value="${m.id}"${m.id === Q.m ? ' selected' : ''}>${this._esEsc(m.nome)}</option>`).join('')}</select>` : ''}<div id="esCList">${this._esCLista(e)}</div></div>` : ''}`;
   },
   _esImgPick(k, lbl) { return `<div id="esImg_${k}">${this._esImgInner(k, lbl)}</div>`; },
   _esImgInner(k, lbl) { const I = this._esImgs || {}; return I[k] ? `<div class="es-imgp"><img src="${I[k]}" alt=""><button type="button" class="es-x" onclick="GuiaUI.esImgRm('${k}')" aria-label="Remover foto">✕</button></div>` : `<label class="es-imgb"><input type="file" accept="image/*" style="display:none" onchange="GuiaUI.esImgSet('${k}', this)">+ ${lbl}</label>`; },
@@ -6465,7 +6551,41 @@ const GuiaUI = {
     if (!this._esSave(e)) { e.cards.pop(); return; }   // o aviso de falta de espaço já foi exibido
     this._esImgs = {}; this.showToast('Cartão adicionado'); this.renderEstudos();
   },
-  esDelCard(id) { const e = this._es(); e.cards = e.cards.filter(c => c.id !== id); this._esSave(e); this.renderEstudos(); },
+  /* Cartões (v7.20): ver todos, buscar (sem acento), filtrar por matéria, corrigir e apagar com Desfazer */
+  _esCLista(e) {
+    const Q = this._esCQ || (this._esCQ = { q: '', m: '', n: 20 }), nz = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), q = nz(Q.q).trim(), now = Date.now();
+    const mn = id => (e.mats.find(x => x.id === id) || {}).nome || '', an = id => (e.ass.find(x => x.id === id) || {}).nome || '';
+    const L = e.cards.filter(c => (!Q.m || c.m === Q.m) && (!q || nz(c.f + ' ' + c.v + ' ' + mn(c.m) + ' ' + an(c.s)).includes(q))).reverse();
+    if (!L.length) return `<p class="es-hint2" style="margin:10px 0 0;">Nenhum cartão encontrado.</p>`;
+    const rows = L.slice(0, Q.n).map(c => {
+      const d = Math.ceil((c.due - now) / 864e5), when = c.due <= now ? 'Revisar agora' : d <= 1 ? 'Revisão amanhã' : 'Revisão em ' + d + ' dias';
+      return `<div class="es-as" style="padding:9px 0;"><span style="min-width:0;flex:1;">${c.fi ? 'Foto · ' : ''}${this._esEsc(String(c.f || '').slice(0, 70)) || (c.fi ? '' : '(sem texto)')}<small class="es-fold-s">${this._esEsc(mn(c.m))}${an(c.s) ? ' › ' + this._esEsc(an(c.s)) : ''} · ${when}</small></span><span style="display:flex;flex:none;"><button type="button" class="es-x" onclick="GuiaUI.esEdCard('${c.id}')" aria-label="Corrigir cartão">✎</button><button type="button" class="es-x" onclick="GuiaUI.esDelCard('${c.id}')" aria-label="Apagar cartão">✕</button></span></div>`;
+    }).join('');
+    return `${rows}${L.length > Q.n ? `<button type="button" class="btn btn-secondary" style="width:100%;margin-top:10px;" onclick="GuiaUI.esCMais()">Mostrar mais (${L.length - Q.n})</button>` : ''}`;
+  },
+  _esCRefresh() { const el = document.getElementById('esCList'); if (el) el.innerHTML = this._esCLista(this._es()); },
+  esCBusca(v) { const Q = this._esCQ || (this._esCQ = { q: '', m: '', n: 20 }); Q.q = String(v || ''); Q.n = 20; this._esCRefresh(); },
+  esCFiltro(m) { const Q = this._esCQ || (this._esCQ = { q: '', m: '', n: 20 }); Q.m = m || ''; Q.n = 20; this._esCRefresh(); },
+  esCMais() { const Q = this._esCQ || (this._esCQ = { q: '', m: '', n: 20 }); Q.n += 20; this._esCRefresh(); },
+  esEdCard(id) {
+    const e = this._es(), c = e.cards.find(x => x.id === id); if (!c) return;
+    const lm = this._esLm, la = this._esLa; this._esLm = c.m; this._esLa = c.s;
+    const sel = this._esSel('esXCM', e, c.m), as = this._esAs(e, 'esXCM', 'esXCA'); this._esLm = lm; this._esLa = la;
+    const LB = 'display:block;font-size:12px;font-weight:700;color:var(--ink-2);margin:12px 0 6px;', rm = (k, t) => `<label style="display:flex;gap:10px;align-items:center;font-size:13px;color:var(--ink-2);margin:8px 0;"><input type="checkbox" id="esXR${k}"> ${t}</label>`;
+    this._esSheet('Corrigir cartão', `${sel}${as}<label style="${LB}" for="esXF">Pergunta (frente)</label><textarea id="esXF" class="es-in" rows="3">${this._esEsc(c.f)}</textarea>${c.fi ? rm('f', 'Remover a foto da pergunta') : ''}<label style="${LB}" for="esXV">Resposta (verso)</label><textarea id="esXV" class="es-in" rows="3">${this._esEsc(c.v)}</textarea>${c.vi ? rm('v', 'Remover a foto da resposta') : ''}<button class="btn btn-primary" style="width:100%;margin-top:14px;" onclick="GuiaUI.esEdCardOk('${id}')">Salvar alterações</button><p class="field-hint" style="margin-top:10px;">A data da próxima revisão não muda.</p>`);
+  },
+  esEdCardOk(id) {
+    const e = this._es(), c = e.cards.find(x => x.id === id); if (!c) { this.closeSheet(); return; }
+    const f = document.getElementById('esXF').value.trim(), v = document.getElementById('esXV').value.trim(), rf = (document.getElementById('esXRf') || {}).checked, rv = (document.getElementById('esXRv') || {}).checked;
+    if (!(f || (c.fi && !rf)) || !(v || (c.vi && !rv))) { this.showToast('Preencha a pergunta e a resposta (texto ou foto)'); return; }
+    c.f = f; c.v = v; c.m = document.getElementById('esXCM').value; c.s = document.getElementById('esXCA').value; if (rf) delete c.fi; if (rv) delete c.vi;
+    this._esSave(e); this.closeSheet(); this.showToast('Cartão atualizado'); this.renderEstudos();
+  },
+  esDelCard(id) {
+    const e = this._es(), i = e.cards.findIndex(c => c.id === id); if (i < 0) return; const c = e.cards[i];
+    e.cards.splice(i, 1); this._esSave(e); this.renderEstudos();
+    this.showUndo('Cartão apagado', () => { const z = this._es(); z.cards.splice(Math.min(i, z.cards.length), 0, c); this._esSave(z); this.renderEstudos(); });
+  },
   esRevStart() { this._esR = { step: 'q' }; this._esRT = { last: Date.now() }; this._esV = 'rev'; this.renderEstudos(); },
 
   _esRev(e) {
@@ -6498,7 +6618,12 @@ const GuiaUI = {
   },
   esQMode(k) { const m = document.getElementById('esQM'), a = document.getElementById('esQA'); if (m) this._esLm = m.value; if (a) this._esLa = a.value; this._esQm = k; this.renderEstudos(); },
   esQRes() { const w = document.getElementById('esWhy'); if (w) w.style.display = this._esVal('esQR') === '0' ? 'block' : 'none'; },
-  esAddQ() { const e = this._es(), m = document.getElementById('esQM').value, ok = this._esVal('esQR') === '1'; this._esLm = m; this._esLa = document.getElementById('esQA').value; e.qs.push({ t: Date.now(), m, s: document.getElementById('esQA').value, tema: '', n: 1, a: ok ? 1 : 0, conf: +this._esVal('esQC') || 2, why: ok ? '' : this._esVal('esQW') }); this._esSave(e); this.showToast(ok ? 'Acerto registrado' : 'Erro registrado'); this.renderEstudos(); },
+  esAddQ() { const e = this._es(), m = document.getElementById('esQM').value, ok = this._esVal('esQR') === '1'; this._esLm = m; this._esLa = document.getElementById('esQA').value; e.qs.push({ t: Date.now(), m, s: document.getElementById('esQA').value, tema: '', n: 1, a: ok ? 1 : 0, conf: +this._esVal('esQC') || 2, why: ok ? '' : this._esVal('esQW') }); this._esSave(e);
+    const w = this._esVal('esQW'), cf = +this._esVal('esQC') || 2, s1 = document.getElementById('esQA').value;
+    if (!ok && (cf === 3 || w === 'con' || w === 'esq')) this.showUndo(cf === 3 ? 'Erro com certeza. Vale um cartão para fixar a resposta certa.' : 'Erro registrado. Vale virar cartão?', () => this.esCartaoDe(m, s1, 'Escreva a pergunta que você errou e, no verso, a resposta certa. Cartões do próprio erro fixam melhor.'), 10000, 'Criar cartão');
+    else this.showToast(ok ? 'Acerto registrado' : 'Erro registrado');
+    this.renderEstudos();
+  },
   esAddLote() {
     const n = this.parse(document.getElementById('esLN').value), a = this.parse(document.getElementById('esLA').value), tm = this.parse(document.getElementById('esLM').value);
     if (isNaN(n) || isNaN(a) || n <= 0 || a < 0 || a > n) { this.showToast('Confira feitas e acertos'); return; }
@@ -6808,29 +6933,72 @@ const GuiaUI = {
         const CF = [[3, 'Tinha certeza'], [2, 'Duvidei'], [1, 'Chutei']].map(([c, n]) => { const q = F.Q.filter(x => x.conf === c); return { n, t: q.reduce((a, x) => a + x.n, 0), a: q.reduce((a, x) => a + x.a, 0) }; }).filter(z => z.t > 0), c3 = CF.find(z => z.n === 'Tinha certeza');
         body = this._esLinha(e, A, r, F) + `<div class="es-card"><div class="es-h">${A.m ? 'Acerto por assunto' : 'Acerto por matéria'}</div>${rows.map(z => this._esLi(z.g.c, z.g.n, `${z.a} de ${z.n} questões`, Math.round(z.a / z.n * 100) + '%', z.a / z.n * 100, 80)).join('')}<p class="field-hint" style="margin-top:8px;">A marca vertical indica a meta de domínio, 80%.</p></div>`
           + (motivos ? `<div class="es-card"><div class="es-h">Por que você errou</div>${motivos}</div>` : '')
+          + this._esIlusao(e, F.Q)
           + (CF.length ? `<div class="es-card"><div class="es-h">Acerto conforme a sua confiança</div>${CF.map(z => this._esLi('#25B560', z.n, `${z.a} de ${z.t} questões`, Math.round(z.a / z.t * 100) + '%', z.a / z.t * 100, 80)).join('')}${c3 && c3.t >= 8 && c3.a / c3.t < .8 ? `<div class="es-ins" style="margin-top:16px;">Quando tinha certeza, você acertou só ${Math.round(c3.a / c3.t * 100)}%. A sensação de saber está maior que o acerto real.</div>` : ''}</div>` : '');
       }
     } else body = `<div class="es-card"><div class="es-h">O que seus dados dizem</div>${this._esInsights(e).map(i => `<div class="es-ins">${i.t}${i.b ? `<button type="button" class="btn btn-secondary btn-sm es-ia" onclick="${i.b[1]}">${i.b[0]}</button>` : ''}</div>`).join('')}<p class="field-hint" style="margin-top:12px;">Os insights usam os últimos 14 dias e todo o histórico de questões, e não mudam com o período ou o filtro.</p></div>`;
-    return ut + f1 + f2 + dark + (A.v === 'desemp' && !A.m ? this._esSimCard(e) : '') + body;
+    return ut + f1 + f2 + dark + (A.v === 'desemp' && !A.m ? this._esSimCard(e) + this._esSimMats(e) : '') + body;
   },
 
   /* ── SIMULADOS (v7.2): prova inteira, com evolução própria ── */
   _esSimForm() {
-    return `<div class="es-h">Prova completa</div><input id="esSN" class="es-in" maxlength="40" placeholder="Nome ou banca do simulado"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><input id="esSQ" class="es-in" style="margin:0" inputmode="numeric" placeholder="questões"><input id="esSA" class="es-in" style="margin:0" inputmode="numeric" placeholder="acertos"></div><input id="esSM" class="es-in" style="margin-top:8px;" inputmode="numeric" placeholder="Tempo gasto em minutos (opcional)"><p class="es-hint2" style="margin:0 0 14px;">Use para provas inteiras, com todas as matérias. O simulado tem evolução própria em Análise › Desempenho e não se mistura com o acerto por matéria. O tempo informado conta nas horas de Hoje, no mapa de calor e na sequência.</p><button class="btn btn-primary" style="width:100%;" onclick="GuiaUI.esAddSim()">Registrar simulado</button>`;
+    const e = this._es(), md = this._esSimM === 'mat' && e.mats.length ? 'mat' : 'tot', D = this._esSimD || {}, esc = t => this._esEsc(t);
+    const modo = this._esChips('esSMo', [['tot', 'Só o total'], ['mat', 'Por matéria']], md === 'mat' ? 1 : 0, 'GuiaUI.esSimModo()');
+    const corpo = md === 'mat'
+      ? `<div id="esSimRows">${e.mats.map(m => `<div class="es-as" style="padding:6px 0;gap:8px;"><span style="flex:1;min-width:0;font-size:13.5px;color:var(--ink);">${esc(m.nome)}</span><input id="esSMq_${m.id}" class="es-in" style="margin:0;width:88px;" inputmode="numeric" placeholder="questões" aria-label="Questões de ${esc(m.nome)}" oninput="GuiaUI.esSimSoma()"><input id="esSMa_${m.id}" class="es-in" style="margin:0;width:88px;" inputmode="numeric" placeholder="acertos" aria-label="Acertos de ${esc(m.nome)}" oninput="GuiaUI.esSimSoma()"></div>`).join('')}</div><p id="esSimT" class="es-hint2" style="margin:8px 0 12px;font-weight:600;color:var(--ink-2);">Preencha só as matérias que caíram na prova.</p>`
+      : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><input id="esSQ" class="es-in" style="margin:0" inputmode="numeric" placeholder="questões"><input id="esSA" class="es-in" style="margin:0" inputmode="numeric" placeholder="acertos"></div>`;
+    const dica = md === 'mat'
+      ? 'O total do simulado é a soma das matérias. Elas aparecem em Análise › Desempenho, em “Simulados por matéria”, e não entram no acerto por matéria das suas questões, então nada é contado duas vezes. O tempo informado conta nas horas de Hoje, no mapa de calor e na sequência.'
+      : 'Use para provas inteiras, com todas as matérias. O simulado tem evolução própria em Análise › Desempenho e não se mistura com o acerto por matéria. O tempo informado conta nas horas de Hoje, no mapa de calor e na sequência.';
+    return `<div class="es-h">Prova completa</div><input id="esSN" class="es-in" maxlength="40" placeholder="Nome ou banca do simulado" value="${esc(D.nome || '')}">${modo}${corpo}<input id="esSM" class="es-in" style="margin-top:8px;" inputmode="numeric" placeholder="Tempo gasto em minutos (opcional)" value="${esc(D.min || '')}"><p class="es-hint2" style="margin:0 0 14px;">${dica}</p><button class="btn btn-primary" style="width:100%;" onclick="GuiaUI.esAddSim()">Registrar simulado</button>`;
+  },
+  esSimModo() {
+    this._esSimD = { nome: (document.getElementById('esSN') || {}).value || '', min: (document.getElementById('esSM') || {}).value || '' };
+    this._esSimM = this._esVal('esSMo') === 'mat' ? 'mat' : 'tot'; this.renderEstudos();
+  },
+  esSimSoma() {
+    const t = document.getElementById('esSimT'); if (!t) return; const e = this._es(); let n = 0, a = 0, bad = '';
+    e.mats.forEach(m => { const q = document.getElementById('esSMq_' + m.id), c = document.getElementById('esSMa_' + m.id); if (!q || !c) return; const qn = this.parse(q.value), cn = this.parse(c.value); if (!isNaN(qn) && qn > 0 && !isNaN(cn) && cn >= 0) { if (cn > qn) bad = bad || m.nome; else { n += Math.round(qn); a += Math.round(cn); } } });
+    t.textContent = bad ? `Confira ${bad}: acertos maiores que questões.` : n ? `Total: ${n} ${n === 1 ? 'questão' : 'questões'} · ${a} ${a === 1 ? 'acerto' : 'acertos'} (${Math.round(a / n * 100)}%)` : 'Preencha só as matérias que caíram na prova.';
+  },
+  _esMatNome(e, id) { return (e.mats.find(m => m.id === id) || e._arq.mats.find(m => m.id === id) || { nome: 'Matéria removida' }).nome; },
+  /* lê as linhas (questões e acertos) de cada matéria; devolve null (com aviso) se algo estiver errado */
+  _esSimRows(e, ids, pre) {
+    const rows = []; let bad = '';
+    ids.forEach(id => {
+      const q = document.getElementById(pre + 'q_' + id), c = document.getElementById(pre + 'a_' + id); if (!q || !c || bad) return;
+      const qv = q.value.trim(), cv = c.value.trim(); if (!qv && !cv) return; const n = this.parse(qv), a = this.parse(cv);
+      if (isNaN(n) || isNaN(a) || n <= 0 || a < 0 || a > n) bad = this._esMatNome(e, id); else rows.push({ m: id, n: Math.round(n), a: Math.round(a) });
+    });
+    if (bad) { this.showToast('Confira questões e acertos de ' + bad, 4000); return null; }
+    if (!rows.length) { this.showToast('Preencha ao menos uma matéria'); return null; }
+    return { rows, n: rows.reduce((t, r) => t + r.n, 0), a: rows.reduce((t, r) => t + r.a, 0) };
   },
   esAddSim() {
-    const g = id => this.parse(document.getElementById(id).value), n = g('esSQ'), a = g('esSA'), t = g('esSM');
-    if (isNaN(n) || isNaN(a) || n <= 0 || a < 0 || a > n) { this.showToast('Confira questões e acertos'); return; }
-    const e = this._es(), now = Date.now(), min = isNaN(t) || t < 0 ? 0 : Math.round(t);
-    e.sim.push({ t: now, nome: (document.getElementById('esSN').value || '').trim().slice(0, 40), n: Math.round(n), a: Math.round(a), min });
+    const e = this._es(), t = this.parse(document.getElementById('esSM').value), now = Date.now(), min = isNaN(t) || t < 0 ? 0 : Math.round(t); let n, a, ms = null;
+    if (this._esSimM === 'mat' && e.mats.length) { const r = this._esSimRows(e, e.mats.map(m => m.id), 'esSM'); if (!r) return; n = r.n; a = r.a; ms = r.rows; }
+    else { n = this.parse(document.getElementById('esSQ').value); a = this.parse(document.getElementById('esSA').value); if (isNaN(n) || isNaN(a) || n <= 0 || a < 0 || a > n) { this.showToast('Confira questões e acertos'); return; } n = Math.round(n); a = Math.round(a); }
+    if (min > 1440) { this.showToast('O tempo não pode passar de 24 h'); return; }
+    const x = { t: now, nome: (document.getElementById('esSN').value || '').trim().slice(0, 40), n, a, min }; if (ms) x.ms = ms; e.sim.push(x);
     if (min > 0) e.logs.push({ t: now, m: '', s: '', tipo: 'que', min, sim: 1 });
-    this._esSave(e); this.showToast('Simulado registrado'); this.renderEstudos();
+    this._esSimD = null; this._esSave(e); this.showToast('Simulado registrado'); this.renderEstudos();
   },
   _esSimList(e) {
     const L = e.sim.map((x, i) => ({ x, i })).sort((a, b) => b.x.t - a.x.t).slice(0, 8); if (!L.length) return '';
     const q = n => String(n).padStart(2, '0'), f = t => { const d = new Date(t); return `${q(d.getDate())}/${q(d.getMonth() + 1)}`; };
-    const rows = L.map(({ x, i }) => `<div class="es-as" style="padding:9px 0;"><span style="min-width:0;"><b style="display:block;font-weight:600;color:var(--ink);">${this._esEsc(x.nome || 'Simulado')}</b><small style="color:var(--ink-3);font-size:11.5px;">${f(x.t)} · ${x.a} de ${x.n} · ${x.n ? Math.round(x.a / x.n * 100) : 0}%${x.min ? ' · ' + this._esHM(x.min) : ''}</small></span><span style="display:flex;flex:none;"><button type="button" class="es-x" onclick="GuiaUI.esEdReg('sim',${i},${x.t})" aria-label="Editar simulado">✎</button><button type="button" class="es-x" onclick="GuiaUI.esDelReg('sim',${i},${x.t})" aria-label="Apagar simulado">✕</button></span></div>`).join('');
+    const rows = L.map(({ x, i }) => `<div class="es-as" style="padding:9px 0;"><span style="min-width:0;"><b style="display:block;font-weight:600;color:var(--ink);">${this._esEsc(x.nome || 'Simulado')}</b><small style="color:var(--ink-3);font-size:11.5px;">${f(x.t)} · ${x.a} de ${x.n} · ${x.n ? Math.round(x.a / x.n * 100) : 0}%${x.min ? ' · ' + this._esHM(x.min) : ''}${x.ms ? ' · ' + x.ms.length + (x.ms.length === 1 ? ' matéria' : ' matérias') : ''}</small></span><span style="display:flex;flex:none;"><button type="button" class="es-x" onclick="GuiaUI.esEdReg('sim',${i},${x.t})" aria-label="Editar simulado">✎</button><button type="button" class="es-x" onclick="GuiaUI.esDelReg('sim',${i},${x.t})" aria-label="Apagar simulado">✕</button></span></div>`).join('');
     return this._esFold('sim', 'Seus simulados', L.length, ['simulado', 'simulados'], rows, '<p class="field-hint" style="margin-top:8px;">Toque no ✎ para corrigir ou no ✕ para apagar. O gráfico de evolução está em Análise › Desempenho.</p>');
+  },
+  /* Simulados por matéria (v7.21): diagnóstico por disciplina só com os simulados lançados por matéria. Fica separado das questões, para nada ser contado duas vezes. */
+  _esSimMats(e) {
+    const L = e.sim.filter(x => x.ms && x.ms.length).sort((a, b) => a.t - b.t).slice(-8); if (!L.length) return '';
+    const g = {}; L.forEach(x => x.ms.forEach(r => { const o = g[r.m] || (g[r.m] = { n: 0, a: 0, k: 0, h: [] }); o.n += r.n; o.a += r.a; o.k++; o.h.push(r.a / r.n * 100); }));
+    const cor = id => { const m = e.mats.find(x => x.id === id) || e._arq.mats.find(x => x.id === id); return this._ES_PAL[(m && m.ci != null ? m.ci : 0) % 12]; }, meta = e.obj ? e.obj.acerto : null;
+    const R = Object.keys(g).map(id => Object.assign({ id, nm: this._esMatNome(e, id), pct: g[id].a / g[id].n * 100 }, g[id])).sort((a, b) => a.pct - b.pct);
+    const rows = R.map(z => { const ult = Math.round(z.h[z.h.length - 1]), d = z.h.length > 1 ? ult - Math.round(z.h[z.h.length - 2]) : null;
+      return this._esLi(cor(z.id), this._esEsc(z.nm), `${z.a} de ${z.n} questões · ${z.k} ${z.k === 1 ? 'simulado' : 'simulados'}${d != null ? ` · último: ${ult}% (${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d)})` : ''}`, Math.round(z.pct) + '%', z.pct, meta); }).join('');
+    const fr = R.find(z => z.n >= 5), ins = fr ? `<div class="es-ins" style="margin-top:12px;">${this._esEsc(fr.nm)} é a matéria mais fraca nos simulados (${Math.round(fr.pct)}%${meta != null && fr.pct < meta ? ', abaixo da sua meta de ' + meta + '%' : ''}).${e.mats.some(m => m.id === fr.id) ? `<div style="margin-top:10px;"><button type="button" class="btn btn-secondary" style="width:auto;padding:7px 12px;font-size:12.5px;" onclick="GuiaUI.esBloco('${fr.id}','','que',0)">Fazer questões de ${this._esEsc(fr.nm)}</button></div>` : ''}</div>` : '';
+    return `<div class="es-card"><div class="es-h">Simulados por matéria</div>${rows}${ins}<p class="field-hint" style="margin-top:8px;">${meta != null ? 'A marca vertical indica a sua meta de acerto, ' + meta + '%. ' : ''}Só entram os simulados lançados por matéria (${L.length} ${L.length === 1 ? 'simulado' : 'simulados'}). Estes números ficam separados do acerto por matéria das suas questões, então nada é contado duas vezes.</p></div>`;
   },
   _esSimCard(e) {
     const L = e.sim.filter(x => x.n > 0).sort((a, b) => a.t - b.t).slice(-8); if (!L.length) return '';

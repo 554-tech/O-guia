@@ -1,7 +1,7 @@
-/* O Guia — service worker (v7.22)
+/* O Guia — service worker (v7.26)
    Objetivo: abrir offline e deixar o app instalável. Não guarda dados do usuário
    (eles ficam no IndexedDB do app). Para publicar uma versão nova, mude VERSAO abaixo. */
-const VERSAO = 'o-guia-v7-22';
+const VERSAO = 'o-guia-v7-26';
 const FONTES = 'o-guia-fontes';
 const BASE = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
